@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -82,7 +83,119 @@ class QuranNote {
 
 const noteKinds = {'mistake': 'خطأ في الحفظ', 'mutashabih': 'متشابه', 'tadabbur': 'تدبّر'};
 
-/// ورد القرآن اليومي: عدد ثابت من الصفحات يمضي في المصحف بالترتيب، مع سجل الأيام والملاحظات.
+/// ورد من أوراد القرآن: اسم (ورد الصباح، ورد المساء…)، وعدد صفحاته كل يوم، ومن أين
+/// يمضي في المصحف، مع ورد اليوم منه: من أي صفحة إلى أي صفحة، وأين وصل، وهل أتمّه.
+class QuranWird {
+  final int id;
+  final String name;
+
+  /// عدد الصفحات كل يوم.
+  final int perDay;
+
+  /// أول صفحة في ورده القادم.
+  final int next;
+  final int khatmas;
+
+  /// وقت التذكير «HH:mm»، أو لا تذكير.
+  final String? reminder;
+
+  /// ورد اليوم: تاريخه وصفحاته وأبعد صفحة فتحها وتمامه.
+  final String? date;
+  final int from, to, reached;
+  final bool done;
+
+  const QuranWird({
+    required this.id,
+    required this.name,
+    required this.perDay,
+    this.next = 1,
+    this.khatmas = 0,
+    this.reminder,
+    this.date,
+    this.from = 0,
+    this.to = 0,
+    this.reached = 0,
+    this.done = false,
+  });
+
+  List<int> get pages => from <= 0 ? const [] : [for (var p = from; p <= to; p++) p];
+
+  /// كم صفحة قرأ من ورد اليوم (بحسب أبعد صفحة فتحها).
+  int get readCount => done ? pages.length : (reached < from ? 0 : (reached.clamp(from, to) - from + 1));
+
+  /// من أين يبدأ ورد اليوم إن لم يتمّه، وإلا من أين يبدأ ورد الغد.
+  int get position => date != null && !done && from > 0 ? from : next;
+
+  /// كم يوماً بقي على ختم المصحف بهذا الورد.
+  int get daysToKhatma => ((quranPages - position + 1) / perDay).ceil();
+
+  TimeOfDay? get reminderTime => parseTime(reminder);
+
+  QuranWird copyWith({
+    String? name,
+    int? perDay,
+    int? next,
+    int? khatmas,
+    String? Function()? reminder,
+    String? date,
+    int? from,
+    int? to,
+    int? reached,
+    bool? done,
+  }) =>
+      QuranWird(
+        id: id,
+        name: name ?? this.name,
+        perDay: perDay ?? this.perDay,
+        next: next ?? this.next,
+        khatmas: khatmas ?? this.khatmas,
+        reminder: reminder != null ? reminder() : this.reminder,
+        date: date ?? this.date,
+        from: from ?? this.from,
+        to: to ?? this.to,
+        reached: reached ?? this.reached,
+        done: done ?? this.done,
+      );
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'perDay': perDay,
+        'next': next,
+        'khatmas': khatmas,
+        'reminder': reminder,
+        'date': date,
+        'from': from,
+        'to': to,
+        'reached': reached,
+        'done': done,
+      };
+
+  factory QuranWird.fromJson(Map<String, dynamic> j) => QuranWird(
+        id: j['id'] as int,
+        name: j['name'] as String? ?? 'ورد القرآن',
+        perDay: (j['perDay'] as int? ?? 20).clamp(1, quranPages),
+        next: (j['next'] as int? ?? 1).clamp(1, quranPages),
+        khatmas: j['khatmas'] as int? ?? 0,
+        reminder: j['reminder'] as String?,
+        date: j['date'] as String?,
+        from: j['from'] as int? ?? 0,
+        to: j['to'] as int? ?? 0,
+        reached: j['reached'] as int? ?? 0,
+        done: j['done'] as bool? ?? false,
+      );
+
+  /// ورد اليوم بتاريخ [day]، يبدأ من موضعه ويمضي [perDay] صفحة.
+  QuranWird startDay(String day) {
+    final p = wirdPages(next, perDay);
+    return copyWith(date: day, from: p.first, to: p.last, reached: 0, done: false);
+  }
+}
+
+/// أوراد القرآن: ورد واحد أو أكثر (كورد الصباح وورد المساء)، كل منها يمضي في المصحف
+/// بالترتيب حتى يختم ثم يبدأ من أوله، مع الملاحظات على الآيات.
+///
+/// تُحفظ الأوراد في الإعدادات (q_wirds) فتدخل في النسخة الاحتياطية.
 class QuranReview {
   final QuranDb db;
   final Database Function() userDb;
@@ -99,25 +212,26 @@ class QuranReview {
     required this.reschedule,
   });
 
-  List<QuranLog> logs = [];
   List<QuranNote> notes = [];
+  List<QuranWird> wirds = [];
 
   SharedPreferences get _p => prefs();
-  bool get enabled => _p.getBool('q_enabled') ?? false;
+  bool get enabled => wirds.isNotEmpty;
 
-  /// عدد صفحات الورد كل يوم (10 أو 20 أو 30 أو غيرها).
-  int get perDay => _p.getInt('q_wird_pages') ?? 20;
+  QuranWird? wird(int id) {
+    for (final w in wirds) {
+      if (w.id == id) return w;
+    }
+    return null;
+  }
 
-  /// أول صفحة في ورد الغد.
-  int get next => _p.getInt('q_wird_next') ?? 1;
+  /// أوراد اليوم التي لها صفحات (كلها بعد ensureToday).
+  List<QuranWird> get todays => [for (final w in wirds) if (w.date == _today && w.pages.isNotEmpty) w];
 
-  int get khatmas => _p.getInt('q_khatmas') ?? 0;
-
-  TimeOfDay? get reminder => parseTime(_p.getString('q_reminder'));
   int get lastPage => _p.getInt('q_last_page') ?? 1;
   Future<void> setLastPage(int p) => _p.setInt('q_last_page', p);
 
-  /// عرض المصحف: الصفحة على قد الشاشة (افتراضياً)، أو خط مكبَّر تمرَّر فيه الصفحة.
+  /// عرض المصحف: صفحة مصحف المدينة (افتراضياً)، أو خط مكبَّر تمرَّر فيه الصفحة.
   bool get fitPage => _p.getBool('q_fit_page') ?? true;
   Future<void> setFitPage(bool v) async {
     await _p.setBool('q_fit_page', v);
@@ -154,110 +268,158 @@ class QuranReview {
 
   String get _today => dateKey(clock());
 
-  QuranLog? get today {
-    final k = _today;
-    for (final l in logs.reversed) {
-      if (l.date == k) return l;
-    }
-    return null;
-  }
-
   Future<void> load() async {
-    logs = (await userDb().query('quran_logs', orderBy: 'date')).map(QuranLog.fromRow).toList();
     notes = (await userDb().query('quran_notes', orderBy: 'created_at DESC')).map(QuranNote.fromRow).toList();
+    await _loadWirds();
     await ensureToday(notify: false);
   }
 
-  Future<void> _put(QuranLog l) async {
-    await userDb().insert('quran_logs', l.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
-    logs = (await userDb().query('quran_logs', orderBy: 'date')).map(QuranLog.fromRow).toList();
-  }
-
-  Future<void> ensureToday({bool notify = true}) async {
-    if (!enabled) return;
-    if (today != null) return;
-    await _put(QuranLog(_today, wirdPages(next, perDay)));
-    if (notify) changed();
-  }
-
-  /// يحفظ عدد صفحات الورد وموضع البدء، ويعيد حساب ورد اليوم إن لم يُتمّه.
-  Future<void> setup({required int perDay, int? start}) async {
-    await _p.setBool('q_enabled', true);
-    await _p.setInt('q_wird_pages', perDay.clamp(1, 604));
-    final t = today;
-    if (start != null) {
-      await _p.setInt('q_wird_next', start.clamp(1, quranPages));
-    } else if (t != null && !t.done && t.pages.isNotEmpty) {
-      await _p.setInt('q_wird_next', t.pages.first);
-    }
-    if (t == null || !t.done) {
-      await userDb().delete('quran_logs', where: 'date = ?', whereArgs: [_today]);
-      logs.removeWhere((l) => l.date == _today);
-      await ensureToday(notify: false);
-    }
-    changed();
-  }
-
-  /// يسجّل أبعد صفحة فتحها من ورد اليوم.
-  Future<void> notePage(int page) async {
-    final t = today;
-    if (t == null || t.done || !t.pages.contains(page) || page <= t.reached) return;
-    await _put(t.copyWith(reached: page));
-    changed();
-  }
-
-  /// يعلّم ورد اليوم مقروءاً (أو يلغي ذلك)، فيتقدم موضع الورد أو يرجع.
-  Future<void> markDone(bool done) async {
-    final t = today;
-    if (t == null || t.isEmpty || t.done == done) return;
-    if (done) {
-      var n = t.pages.last + 1;
-      if (n > quranPages) {
-        n = 1;
-        await _p.setInt('q_khatmas', khatmas + 1);
+  Future<void> _loadWirds() async {
+    final raw = _p.getString('q_wirds');
+    if (raw != null) {
+      try {
+        wirds = [for (final j in jsonDecode(raw) as List) QuranWird.fromJson(Map<String, dynamic>.from(j as Map))];
+        return;
+      } catch (_) {
+        wirds = [];
       }
-      await _p.setInt('q_wird_next', n);
-    } else {
-      if (t.pages.last == quranPages && next == 1) await _p.setInt('q_khatmas', max(0, khatmas - 1));
-      await _p.setInt('q_wird_next', t.pages.first);
     }
-    await _put(t.copyWith(done: done));
-    changed();
+    // الورد الواحد في النسخ السابقة يصير الورد الأول، ومعه ورد اليوم إن كان.
+    if (_p.getBool('q_enabled') ?? false) {
+      var w = QuranWird(
+        id: 1,
+        name: 'ورد القرآن',
+        perDay: _p.getInt('q_wird_pages') ?? 20,
+        next: _p.getInt('q_wird_next') ?? 1,
+        khatmas: _p.getInt('q_khatmas') ?? 0,
+        reminder: _p.getString('q_reminder'),
+      );
+      final rows = await userDb().query('quran_logs', where: 'date = ?', whereArgs: [_today]);
+      if (rows.isNotEmpty) {
+        final l = QuranLog.fromRow(rows.first);
+        if (!l.isEmpty) w = w.copyWith(date: l.date, from: l.pages.first, to: l.pages.last, reached: l.reached, done: l.done);
+      }
+      wirds = [w];
+      await _save();
+    }
   }
 
-  Future<void> setReminder(TimeOfDay? t) async {
-    if (t == null) {
-      await _p.remove('q_reminder');
-    } else {
-      await _p.setString('q_reminder', timeKey(t));
-      await Reminders.requestPermission();
+  Future<void> _save() => _p.setString('q_wirds', jsonEncode([for (final w in wirds) w.toJson()]));
+
+  Future<void> _put(QuranWird w) async {
+    wirds = [for (final x in wirds) x.id == w.id ? w : x];
+    await _save();
+  }
+
+  /// يوم جديد: لكل ورد ورد يومه.
+  Future<void> ensureToday({bool notify = true}) async {
+    final day = _today;
+    var touched = false;
+    final l = [...wirds];
+    for (var i = 0; i < l.length; i++) {
+      if (l[i].date != day) {
+        l[i] = l[i].startDay(day);
+        touched = true;
+      }
     }
+    wirds = l;
+    if (touched) {
+      await _save();
+      if (notify) changed();
+    }
+  }
+
+  /// يضيف ورداً أو يعدّله. إن تغيّر موضعه أو عدد صفحاته ولم يتمّ ورد اليوم، يُعاد حسابه.
+  Future<QuranWird> saveWird({
+    int? id,
+    required String name,
+    required int perDay,
+    int? start,
+    String? Function()? reminder,
+  }) async {
+    final old = id == null ? null : wird(id);
+    perDay = perDay.clamp(1, quranPages);
+    QuranWird w;
+    if (old == null) {
+      final newId = wirds.fold(0, (m, x) => max(m, x.id)) + 1;
+      w = QuranWird(
+        id: newId,
+        name: name,
+        perDay: perDay,
+        next: (start ?? 1).clamp(1, quranPages),
+        reminder: reminder?.call(),
+      ).startDay(_today);
+      wirds = [...wirds, w];
+      await _save();
+    } else {
+      w = old.copyWith(name: name, perDay: perDay, reminder: reminder);
+      final todayOpen = old.date == _today && !old.done;
+      if (start != null) {
+        w = w.copyWith(next: start.clamp(1, quranPages));
+      } else if (todayOpen) {
+        w = w.copyWith(next: old.from);
+      }
+      if (todayOpen || old.date != _today) w = w.startDay(_today);
+      await _put(w);
+    }
+    changed();
+    await reschedule();
+    return w;
+  }
+
+  Future<void> deleteWird(int id) async {
+    wirds = [for (final w in wirds) if (w.id != id) w];
+    await _save();
     changed();
     await reschedule();
   }
 
-  // ---------- الخط ----------
+  /// يرتّب الأوراد كما تظهر في الصفحة الرئيسية ([newIndex] بعد رفع الورد من مكانه).
+  Future<void> reorder(int oldIndex, int newIndex) async {
+    final l = [...wirds];
+    final w = l.removeAt(oldIndex);
+    l.insert(newIndex.clamp(0, l.length), w);
+    wirds = l;
+    await _save();
+    changed();
+  }
 
-  Set<String> get completedDays => {for (final l in logs) if (l.complete) l.date};
+  /// يسجّل أبعد صفحة فتحها من ورد اليوم.
+  Future<void> notePage(int wirdId, int page) async {
+    final w = wird(wirdId);
+    if (w == null || w.date != _today || w.done || page < w.from || page > w.to || page <= w.reached) return;
+    await _put(w.copyWith(reached: page));
+    changed();
+  }
 
-  int get currentStreak {
-    final ok = completedDays;
-    var d = dateOnly(clock());
-    if (!ok.contains(dateKey(d))) d = d.subtract(const Duration(days: 1));
-    var n = 0;
-    while (ok.contains(dateKey(d))) {
-      n++;
-      d = d.subtract(const Duration(days: 1));
+  /// يعلّم ورد اليوم مقروءاً (أو يلغي ذلك)، فيتقدم موضع الورد أو يرجع.
+  Future<void> markDone(int wirdId, bool done) async {
+    final w = wird(wirdId);
+    if (w == null || w.pages.isEmpty || w.done == done) return;
+    QuranWird n;
+    if (done) {
+      var next = w.to + 1;
+      var k = w.khatmas;
+      if (next > quranPages) {
+        next = 1;
+        k++;
+      }
+      n = w.copyWith(done: true, next: next, khatmas: k);
+    } else {
+      final k = w.to == quranPages && w.next == 1 ? max(0, w.khatmas - 1) : w.khatmas;
+      n = w.copyWith(done: false, next: w.from, khatmas: k);
     }
-    return n;
+    await _put(n);
+    changed();
   }
 
-  /// كم يوماً بقي على ختم المصحف بهذا الورد (بعد ورد اليوم إن أتمّه).
-  int get daysToKhatma {
-    final t = today;
-    final from = t != null && !t.done ? t.pages.first : next;
-    return ((quranPages - from + 1) / perDay).ceil();
-  }
+  /// تذكيرات الأوراد: (رقم الورد، الوقت، الاسم).
+  List<(int, TimeOfDay, String)> get reminders => [
+        for (final w in wirds)
+          if (w.reminderTime != null) (w.id, w.reminderTime!, w.name),
+      ];
+
+  int get khatmas => wirds.fold(0, (m, w) => m + w.khatmas);
 
   // ---------- الملاحظات ----------
 

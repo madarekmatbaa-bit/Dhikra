@@ -36,10 +36,27 @@ class Aya {
       {this.plain = '', this.voweled = '', this.phon = ''});
 }
 
+/// سطر من صفحة مصحف المدينة: ترويسة سورة، أو بسملة، أو مدى من كلمات الآيات.
+///
+/// الكلمات مرقّمة في كل آية من 0، ورقم الآية نفسه «كلمة» أخيرة رقمها عدد كلماتها،
+/// فقد يقع رقم الآية وحده أول السطر التالي كما في المصحف المطبوع.
+class MushafLine {
+  final int line;
+
+  /// h ترويسة، b بسملة، t نص.
+  final String kind;
+  final int sura;
+  final int fromAya, fromWord, toAya, toWord;
+  const MushafLine(this.line, this.kind,
+      {this.sura = 0, this.fromAya = 0, this.fromWord = 0, this.toAya = 0, this.toWord = 0});
+
+  bool get isText => kind == 't';
+}
+
 /// نص المصحف من مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص، الإصدار 18).
 /// يُنسخ من ملفات التطبيق عند أول تشغيل، وهو للقراءة فقط.
 class QuranDb {
-  static const _version = 3;
+  static const _version = 4;
   late final Database _db;
   late final List<Sura> suras;
   late final String source;
@@ -101,6 +118,26 @@ class QuranDb {
     ];
     if (_pageCache.length > 40) _pageCache.clear();
     return _pageCache[n] = list;
+  }
+
+  final _linesCache = <int, List<MushafLine>>{};
+
+  /// أسطر الصفحة [n] كما في مصحف المدينة (15 سطراً، و8 في أول صفحتين).
+  Future<List<MushafLine>> lines(int n) async {
+    final c = _linesCache[n];
+    if (c != null) return c;
+    final rows = await _db.query('lines', where: 'page = ?', whereArgs: [n], orderBy: 'line');
+    final list = [
+      for (final r in rows)
+        MushafLine(r['line'] as int, r['kind'] as String,
+            sura: r['sura'] as int,
+            fromAya: r['from_aya'] as int,
+            fromWord: r['from_word'] as int,
+            toAya: r['to_aya'] as int,
+            toWord: r['to_word'] as int),
+    ];
+    if (_linesCache.length > 40) _linesCache.clear();
+    return _linesCache[n] = list;
   }
 
   Future<Aya?> aya(int sura, int aya) async {

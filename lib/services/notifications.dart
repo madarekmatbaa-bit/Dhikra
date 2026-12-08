@@ -14,10 +14,11 @@ class ReminderPlan {
   final Set<Salah> prayerAlerts;
   final int? morningAfterFajr; // دقائق بعد الفجر، أو null إذا كان مطفأً
   final int? eveningAfterAsr; // دقائق بعد العصر
-  final TimeOfDay? quran;
+  /// تذكير كل ورد من أوراد القرآن: (رقمه، وقته، اسمه).
+  final List<(int, TimeOfDay, String)> quran;
   final TimeOfDay? library;
   const ReminderPlan({
-    this.quran,
+    this.quran = const [],
     this.library,
     this.wird,
     this.sleep,
@@ -124,9 +125,8 @@ class Reminders {
     if (plan.sleep != null) {
       await _daily(2, plan.sleep!, 'أذكار النوم', 'قبل أن تنام: أذكار النوم', 'adhkar', 'تذكير الأذكار', 'sleep');
     }
-    if (plan.quran != null) {
-      await _daily(3, plan.quran!, 'ذِكرى', 'حان وقت وردك من القرآن', 'daily_wird', 'تذكير الورد اليومي',
-          'quran');
+    for (final (id, at, name) in plan.quran) {
+      await _daily(300 + id, at, 'ذِكرى', 'حان وقت $name', 'daily_wird', 'تذكير الورد اليومي', 'quran');
     }
     if (plan.library != null) {
       await _daily(4, plan.library!, 'ذِكرى', 'حان وقت وردك من كتبك', 'daily_wird', 'تذكير الورد اليومي', 'library');

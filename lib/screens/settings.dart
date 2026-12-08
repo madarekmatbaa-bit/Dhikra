@@ -67,10 +67,12 @@ class SettingsScreen extends StatelessWidget {
           const _Head('ورد القرآن'),
           _Group(children: [
             ListTile(
-              title: Text(s.quran.enabled ? '${s.quran.perDay} صفحة كل يوم' : 'لم تحدّد ورداً بعد'),
-              subtitle: Text('التذكير: ${quranReminderLabel(s.quran)}'),
+              title: const Text('إدارة الورد'),
+              subtitle: Text(s.quran.enabled
+                  ? s.quran.wirds.map((w) => '${w.name}: ${w.perDay} صفحة').join(' · ')
+                  : 'لم تحدّد ورداً بعد'),
               trailing: const Icon(Icons.chevron_left),
-              onTap: () => openQuranSetup(context),
+              onTap: () => openWirdManager(context),
             ),
             const Divider(),
             SwitchListTile(

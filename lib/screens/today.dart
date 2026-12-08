@@ -74,9 +74,9 @@ class TodayScreen extends StatelessWidget {
 
   static String? _doneSummary(AppState s) {
     var total = 0, done = 0;
-    if (s.quran.enabled && s.quran.today != null && !s.quran.today!.isEmpty) {
+    for (final w in s.quran.todays) {
       total++;
-      if (s.quran.today!.done) done++;
+      if (w.done) done++;
     }
     if (!s.finished) {
       total++;
@@ -101,30 +101,31 @@ class _Ledger extends StatelessWidget {
     final pal = Palette.of(context);
     final rows = <Widget>[];
 
-    // القرآن
+    // القرآن: كل ورد سطر (ورد الصباح، ورد المساء…)
     final q = s.quran;
-    final qt = q.today;
-    if (!q.enabled || qt == null || qt.isEmpty) {
+    if (!q.enabled) {
       rows.add(_LedgerRow(
         title: 'القرآن',
-        detail: 'حدّد ورداً يومياً: 10 أو 20 أو 30 صفحة',
+        detail: 'حدّد وردك: من أين تبدأ وكم صفحة كل يوم',
         read: 0,
         total: 0,
         done: false,
-        onTap: () => openQuranSetup(context),
+        onTap: () => openWirdEditor(context),
         action: 'حدّد',
       ));
     } else {
-      final a = s.quranDb.suraOfPage(qt.pages.first).name, b = s.quranDb.suraOfPage(qt.pages.last).name;
-      rows.add(_LedgerRow(
-        title: 'القرآن',
-        detail: 'ص ${qt.pages.first}–${qt.pages.last} · ${a == b ? a : '$a إلى $b'}',
-        read: qt.readCount,
-        total: qt.pages.length,
-        done: qt.done,
-        onTap: () => openQuranWird(context),
-        onCheck: () => q.markDone(!qt.done),
-      ));
+      for (final w in q.todays) {
+        final a = s.quranDb.suraOfPage(w.from).name, b = s.quranDb.suraOfPage(w.to).name;
+        rows.add(_LedgerRow(
+          title: w.name,
+          detail: 'من ص ${w.from} إلى ص ${w.to} · ${a == b ? a : '$a إلى $b'}',
+          read: w.readCount,
+          total: w.pages.length,
+          done: w.done,
+          onTap: () => openQuranWird(context, w),
+          onCheck: () => q.markDone(w.id, !w.done),
+        ));
+      }
     }
 
     // الحديث
