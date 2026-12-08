@@ -40,6 +40,9 @@ class QuranReader extends StatefulWidget {
   /// يُستدعى بزر «أتممت الورد» في آخر صفحة منه.
   final Future<void> Function()? onFinishPortion;
 
+  /// الورد الذي هذه صفحاته، ليُحفظ أين وصل منه.
+  final int? wirdId;
+
   /// يبدأ الاستماع فور الفتح، وينتقل إلى حيث يقرأ القارئ في المصحف كله.
   final bool listenAnywhere;
   const QuranReader({
@@ -50,6 +53,7 @@ class QuranReader extends StatefulWidget {
     this.portion,
     this.portionTitle,
     this.onFinishPortion,
+    this.wirdId,
     this.listenAnywhere = false,
   });
 
@@ -100,7 +104,7 @@ class _QuranReaderState extends State<QuranReader> {
     _pc = PageController(initialPage: page - 1);
     if (widget.portion != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.read<AppState>().quran.notePage(page);
+        if (mounted && widget.wirdId != null) context.read<AppState>().quran.notePage(widget.wirdId!, page);
       });
     }
     _wire(_listener);
@@ -337,57 +341,83 @@ class _QuranReaderState extends State<QuranReader> {
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.75),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('ملخص التسميع', style: TextStyle(fontFamily: readingFont, fontSize: 21, fontWeight: FontWeight.w700)),
-                Text(
-                  'أخطأت في ${ayat.length == 1 ? 'آية واحدة' : ayat.length == 2 ? 'آيتين' : '${ayat.length} آيات'}'
-                  '${minutes > 0 ? ' خلال $minutes دقيقة' : ''}. راجعها قبل أن تنتقل.',
-                  style: TextStyle(color: pal.muted, fontSize: 14),
-                ),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: ayat.length,
-                    separatorBuilder: (_, _) => Divider(height: 1, color: pal.line),
-                    itemBuilder: (c, i) {
-                      final a = ayat[i];
-                      return InkWell(
-                        onTap: () {
-                          Navigator.pop(c);
-                          _go(a.page);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('سورة ${db.suras[a.sura - 1].name} · الآية ${a.aya} · ص ${a.page}',
-                                style: TextStyle(color: pal.muted, fontSize: 12.5)),
-                            const SizedBox(height: 2),
-                            Text(QuranDb.stripNumber(a.text),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontFamily: quranFont, fontSize: 19, height: 1.8)),
-                            Text('الكلمات: ${_session[a.id]!.join('، ')}',
-                                style: const TextStyle(color: mistakeColor, fontSize: 13.5, fontWeight: FontWeight.w500)),
-                          ]),
-                        ),
-                      );
-                    },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'ملخص التسميع',
+                    style: TextStyle(fontFamily: readingFont, fontSize: 21, fontWeight: FontWeight.w700),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => Navigator.pop(c, true),
-                      icon: const Icon(Icons.sticky_note_2_outlined),
-                      label: const Text('احفظها في دفتر الغلطات'),
+                  Text(
+                    'أخطأت في ${ayat.length == 1
+                        ? 'آية واحدة'
+                        : ayat.length == 2
+                        ? 'آيتين'
+                        : '${ayat.length} آيات'}'
+                    '${minutes > 0 ? ' خلال $minutes دقيقة' : ''}. راجعها قبل أن تنتقل.',
+                    style: TextStyle(color: pal.muted, fontSize: 14),
+                  ),
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: ayat.length,
+                      separatorBuilder: (_, _) => Divider(height: 1, color: pal.line),
+                      itemBuilder: (c, i) {
+                        final a = ayat[i];
+                        return InkWell(
+                          onTap: () {
+                            Navigator.pop(c);
+                            _go(a.page);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'سورة ${db.suras[a.sura - 1].name} · الآية ${a.aya} · ص ${a.page}',
+                                  style: TextStyle(color: pal.muted, fontSize: 12.5),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  QuranDb.stripNumber(a.text),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontFamily: quranFont, fontSize: 19, height: 1.8),
+                                ),
+                                Text(
+                                  'الكلمات: ${_session[a.id]!.join('، ')}',
+                                  style: const TextStyle(
+                                    color: mistakeColor,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(onPressed: () => Navigator.pop(c, false), child: const Text('لاحقاً')),
-                ]),
-              ]),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => Navigator.pop(c, true),
+                          icon: const Icon(Icons.sticky_note_2_outlined),
+                          label: const Text('احفظها في دفتر الغلطات'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(onPressed: () => Navigator.pop(c, false), child: const Text('لاحقاً')),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -397,13 +427,15 @@ class _QuranReaderState extends State<QuranReader> {
     final q = context.read<AppState>().quran;
     final now = DateTime.now().toIso8601String();
     for (final a in ayat) {
-      await q.saveNote(QuranNote(
-        sura: a.sura,
-        aya: a.aya,
-        kind: 'mistake',
-        note: 'من التسميع: ${_session[a.id]!.join('، ')}',
-        createdAt: now,
-      ));
+      await q.saveNote(
+        QuranNote(
+          sura: a.sura,
+          aya: a.aya,
+          kind: 'mistake',
+          note: 'من التسميع: ${_session[a.id]!.join('، ')}',
+          createdAt: now,
+        ),
+      );
     }
     _session.clear();
     if (mounted) toast(context, 'حُفظت في دفتر الغلطات');
@@ -650,31 +682,39 @@ class _QuranReaderState extends State<QuranReader> {
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.error_outline, color: mistakeColor),
-              const SizedBox(width: 8),
-              Text(word, style: const TextStyle(fontFamily: readingFont, fontSize: 24, height: 1.6)),
-            ]),
-            const SizedBox(height: 6),
-            Text(reason, style: const TextStyle(fontFamily: readingFont, fontSize: 17, height: 1.7)),
-            const SizedBox(height: 10),
-            Row(children: [
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  setState(() {
-                    dismiss();
-                    if (_mistakeCount > 0) _mistakeCount--;
-                  });
-                },
-                icon: const Icon(Icons.check),
-                label: const Text('قرأتها صحيحة'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.error_outline, color: mistakeColor),
+                  const SizedBox(width: 8),
+                  Text(word, style: const TextStyle(fontFamily: readingFont, fontSize: 24, height: 1.6)),
+                ],
               ),
-              const Spacer(),
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('حسناً')),
-            ]),
-          ]),
+              const SizedBox(height: 6),
+              Text(reason, style: const TextStyle(fontFamily: readingFont, fontSize: 17, height: 1.7)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      setState(() {
+                        dismiss();
+                        if (_mistakeCount > 0) _mistakeCount--;
+                      });
+                    },
+                    icon: const Icon(Icons.check),
+                    label: const Text('قرأتها صحيحة'),
+                  ),
+                  const Spacer(),
+                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('حسناً')),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -833,7 +873,11 @@ class _QuranReaderState extends State<QuranReader> {
                   icon: Icon(following ? Icons.mic : Icons.mic_none, color: following ? AppColors.wheat : null),
                   onPressed: _toggleFollow,
                 ),
-                IconButton(tooltip: 'ملء الشاشة', icon: const Icon(Icons.fullscreen), onPressed: () => _setFullscreen(true)),
+                IconButton(
+                  tooltip: 'ملء الشاشة',
+                  icon: const Icon(Icons.fullscreen),
+                  onPressed: () => _setFullscreen(true),
+                ),
                 IconButton(tooltip: 'الفهرس', icon: const Icon(Icons.list), onPressed: _openIndex),
                 PopupMenuButton<String>(
                   onSelected: (v) {
@@ -863,7 +907,7 @@ class _QuranReaderState extends State<QuranReader> {
                     const PopupMenuItem(value: 'jump', child: Text('اذهب إلى صفحة')),
                     const PopupMenuItem(value: 'in', child: Text('كبّر الخط')),
                     const PopupMenuItem(value: 'out', child: Text('صغّر الخط')),
-                    if (!s.quran.fitPage) const PopupMenuItem(value: 'fit', child: Text('الصفحة على قد الشاشة')),
+                    if (!s.quran.fitPage) const PopupMenuItem(value: 'fit', child: Text('صفحة مصحف المدينة')),
                     PopupMenuItem(value: 'hide', child: Text(hideText ? 'أظهر النص' : 'اختبر حفظك (أخفِ النص)')),
                     CheckedPopupMenuItem(
                       value: 'sound',
@@ -875,11 +919,12 @@ class _QuranReaderState extends State<QuranReader> {
                       checked: s.quran.useQuranModel,
                       child: const Text('نموذج التلاوة (بلا إنترنت)'),
                     ),
-                    if (!s.quran.useQuranModel) CheckedPopupMenuItem(
-                      value: 'strict',
-                      checked: s.quran.strictLetters,
-                      child: const Text('دقّق في الحروف'),
-                    ),
+                    if (!s.quran.useQuranModel)
+                      CheckedPopupMenuItem(
+                        value: 'strict',
+                        checked: s.quran.strictLetters,
+                        child: const Text('دقّق في الحروف'),
+                      ),
                   ],
                 ),
               ],
@@ -900,41 +945,67 @@ class _QuranReaderState extends State<QuranReader> {
                       ),
                     ),
             ),
-      body: Listener(
-        onPointerDown: _pointerDown,
-        onPointerMove: _pointerMove,
-        onPointerUp: _pointerUp,
-        onPointerCancel: _pointerUp,
-        child: PageView.builder(
-          controller: _pc,
-          itemCount: quranPages,
-          physics: pinching ? const NeverScrollableScrollPhysics() : null,
-          onPageChanged: (i) {
-            setState(() {
-              page = i + 1;
-              _currentKey = null;
-            });
-            s.quran.setLastPage(i + 1);
-            if (widget.portion != null) s.quran.notePage(i + 1);
-            if (!following) return;
-            // إن قلبها المتابِع نفسه فالنص ممتد إليها ولا يُعاد بناؤه (يعرف ذلك pageShown).
-            _buildTracker(i + 1);
-          },
-          itemBuilder: (c, i) => QuranPageView(
-            page: i + 1,
-            fit: fit,
-            zoomFont: zoomFont,
-            highlightSura: widget.highlightSura,
-            highlightAya: widget.highlightAya,
-            currentKey: following && i + 1 == page ? _currentKey : null,
-            wordStates: _phon ? _follow?.states : _pageStates[i + 1],
-            hideText: hideText,
-            onAyaTap: following ? _followFrom : null,
-            onMistakeTap: _explain,
-            onHeaderTap: fullscreen ? () => _setFullscreen(false) : null,
-            onFitFont: (f) => _lastFitFont = f,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Listener(
+              onPointerDown: _pointerDown,
+              onPointerMove: _pointerMove,
+              onPointerUp: _pointerUp,
+              onPointerCancel: _pointerUp,
+              child: PageView.builder(
+                controller: _pc,
+                itemCount: quranPages,
+                physics: pinching ? const NeverScrollableScrollPhysics() : null,
+                onPageChanged: (i) {
+                  setState(() {
+                    page = i + 1;
+                    _currentKey = null;
+                  });
+                  s.quran.setLastPage(i + 1);
+                  if (widget.wirdId != null) s.quran.notePage(widget.wirdId!, i + 1);
+                  if (!following) return;
+                  // إن قلبها المتابِع نفسه فالنص ممتد إليها ولا يُعاد بناؤه (يعرف ذلك pageShown).
+                  _buildTracker(i + 1);
+                },
+                itemBuilder: (c, i) => QuranPageView(
+                  page: i + 1,
+                  fit: fit,
+                  zoomFont: zoomFont,
+                  highlightSura: widget.highlightSura,
+                  highlightAya: widget.highlightAya,
+                  currentKey: following && i + 1 == page ? _currentKey : null,
+                  wordStates: _phon ? _follow?.states : _pageStates[i + 1],
+                  hideText: hideText,
+                  onAyaTap: following ? _followFrom : null,
+                  onMistakeTap: _explain,
+                  onHeaderTap: fullscreen ? () => _setFullscreen(false) : null,
+                  onFitFont: (f) => _lastFitFont = f,
+                ),
+              ),
+            ),
           ),
-        ),
+          // بعد التكبير أو التصغير: زر في أعلى الصفحة يرجعها بضغطة كما في مصحف المدينة.
+          if (!fit && !landscape && _pinchFont == null)
+            Positioned(
+              top: 8,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => s.quran.setFitPage(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.olive,
+                    foregroundColor: Colors.white,
+                    elevation: 3,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.menu_book_outlined, size: 18),
+                  label: const Text('صفحة المدينة'),
+                ),
+              ),
+            ),
+        ],
       ),
       bottomNavigationBar: following ? followBar : portionBar,
     );
@@ -997,6 +1068,7 @@ class QuranPageView extends StatefulWidget {
 
 class _QuranPageViewState extends State<QuranPageView> {
   late Future<List<Aya>> _ayat;
+  late Future<List<MushafLine>> _lines;
   final _recognizers = <TapGestureRecognizer>[];
   final _scroll = ScrollController();
   final _viewportKey = GlobalKey();
@@ -1005,12 +1077,12 @@ class _QuranPageViewState extends State<QuranPageView> {
   /// موضع كل آية: رقم المقطع، وبداية نصها ونهايته فيه.
   final _ayaPos = <int, (int, int, int)>{};
 
-  static final _fitCache = <String, double>{};
-
   @override
   void initState() {
     super.initState();
-    _ayat = context.read<AppState>().quranDb.page(widget.page);
+    final db = context.read<AppState>().quranDb;
+    _ayat = db.page(widget.page);
+    _lines = db.lines(widget.page);
   }
 
   @override
@@ -1127,54 +1199,221 @@ class _QuranPageViewState extends State<QuranPageView> {
     return out;
   }
 
-  static const _fitLine = 1.85, _zoomLine = 2.05;
-  static double _headerHeight(double fs) => math.max(48, fs * 2.3 + 14);
-
-  /// ارتفاع الصفحة كلها بخط حجمه [fs] وعرض [width].
-  double _measure(List<_Block> blocks, QuranDb db, double fs, double width, TextScaler scaler) {
-    var h = 0.0;
-    for (final b in blocks) {
-      if (b.sura != null && !b.basmala) {
-        h += _headerHeight(fs);
-        continue;
-      }
-      final text = b.basmala ? db.basmala : b.ayat.map((a) => '${a.text} ').join();
-      final tp = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(fontFamily: quranFont, fontSize: b.basmala ? fs * 0.95 : fs, height: _fitLine),
+  Widget _pageHead(QuranDb db, Palette pal, double height) {
+    final sura = db.suraOfPage(widget.page);
+    final style = TextStyle(fontSize: 13, color: pal.muted, fontWeight: FontWeight.w500);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onHeaderTap,
+      child: SizedBox(
+        height: height,
+        child: Row(
+          children: [
+            Text('سورة ${sura.name}', style: style),
+            const Spacer(),
+            Text('الجزء ${db.juzOfPage(widget.page)}', style: style),
+          ],
         ),
-        textDirection: TextDirection.rtl,
-        textAlign: b.basmala ? TextAlign.center : TextAlign.justify,
-        textScaler: scaler,
-      )..layout(maxWidth: width);
-      h += tp.height;
-      tp.dispose();
-    }
-    return h;
+      ),
+    );
   }
 
-  /// أكبر خط تتسع به الصفحة كلها في المساحة المتاحة.
-  double _fitFont(List<_Block> blocks, QuranDb db, Size area, TextScaler scaler) {
-    final cacheKey = '${widget.page}:${area.width.round()}x${area.height.round()}:${scaler.scale(10)}';
-    final c = _fitCache[cacheKey];
-    if (c != null) return c;
-    var lo = 10.0, hi = 34.0;
-    if (_measure(blocks, db, hi, area.width, scaler) <= area.height) {
-      lo = hi;
-    } else {
-      for (var i = 0; i < 9; i++) {
-        final mid = (lo + hi) / 2;
-        if (_measure(blocks, db, mid, area.width, scaler) <= area.height) {
-          lo = mid;
-        } else {
-          hi = mid;
+  Widget _pageFoot(Palette pal, double height) => SizedBox(
+    height: height,
+    child: Center(
+      child: Text('${widget.page}', style: TextStyle(color: pal.muted, fontSize: 13)),
+    ),
+  );
+
+  /// لون خلفية الآية: الجارية في التلاوة، أو المقصودة بالبحث، أو ذات ملاحظة.
+  Color? _ayaBg(Aya a, AppState s, Palette pal) {
+    final notes = s.quran.notesOf(a.sura, a.aya);
+    if (a.id == widget.currentKey) return AppColors.wheat.withValues(alpha: 0.18);
+    if (a.sura == widget.highlightSura && a.aya == widget.highlightAya) return pal.highlight;
+    if (notes.any((n) => n.kind == 'mistake')) return const Color(0x33C7A85A);
+    if (notes.isNotEmpty) return const Color(0x226E8B6A);
+    return null;
+  }
+
+  /// عرض سطر مصحف المدينة بخط حجمه 100 لكل سطر من الصفحة (يُحسب مرة واحدة).
+  static final _lineWidths = <int, List<double>>{};
+
+  /// عرض أعرض سطر في المصحف تقريباً (بخط حجمه 100): يُضبط عليه حجم الخط حتى تتسع
+  /// الأسطر كلها لعرض الصفحة، ثم يُمدّ كل سطر حتى يملأ العرض كما في المصحف المطبوع.
+  static const _refLineWidth = 1975.0;
+
+  /// الصفحة كما في مصحف المدينة: خمسة عشر سطراً، كل سطر يبدأ وينتهي حيث يبدأ وينتهي
+  /// في المصحف المطبوع، ويُمدّ ليملأ عرض الصفحة.
+  Widget _madinaPage(List<Aya> ayat, List<MushafLine> lines, AppState s, QuranDb db, Palette pal, Color ink) {
+    final byId = {for (final a in ayat) a.id: a};
+    // كلمات كل سطر: (الآية، رقم الكلمة، نصها)؛ رقم الكلمة = عدد كلمات الآية لرقمها.
+    final words = <int, List<String>>{};
+    List<String> wordsOf(Aya a) => words[a.id] ??= [
+      ...QuranDb.stripNumber(a.text).split(' '),
+      a.text.substring(QuranDb.stripNumber(a.text).length).trim(),
+    ];
+    final tokens = <List<(Aya, int, String)>>[];
+    for (final l in lines) {
+      final row = <(Aya, int, String)>[];
+      if (l.isText) {
+        for (var id = l.fromAya; id <= l.toAya; id++) {
+          final a = byId[id];
+          if (a == null) continue;
+          final w = wordsOf(a);
+          final from = id == l.fromAya ? l.fromWord : 0;
+          final to = id == l.toAya ? l.toWord : w.length - 1;
+          for (var k = from; k <= to && k < w.length; k++) {
+            row.add((a, k, w[k]));
+          }
         }
       }
+      tokens.add(row);
     }
-    if (_fitCache.length > 60) _fitCache.clear();
-    return _fitCache[cacheKey] = lo;
+    final widths = _lineWidths[widget.page] ??= [
+      for (var i = 0; i < lines.length; i++)
+        if (!lines[i].isText)
+          0
+        else
+          (TextPainter(
+            text: TextSpan(
+              text: tokens[i].map((t) => t.$3).join(' '),
+              style: const TextStyle(fontFamily: quranFont, fontSize: 100),
+            ),
+            textDirection: TextDirection.rtl,
+          )..layout()).width,
+    ];
+    if (_lineWidths.length > 30) _lineWidths.remove(_lineWidths.keys.first);
+
+    return LayoutBuilder(
+      builder: (c, box) {
+        for (final r in _recognizers) {
+          r.dispose();
+        }
+        _recognizers.clear();
+        _ayaPos.clear();
+        const hPad = 10.0, frame = 6.0, inner = 8.0, topRow = 26.0, footer = 22.0;
+        final w = box.maxWidth - 2 * (hPad + frame + inner);
+        final avail = box.maxHeight - 12 - 2 * (frame + inner) - topRow - footer;
+        // نِسَب صفحة المصحف المطبوع: لا يطول متن الصفحة أكثر من 1.85 من عرضه.
+        final textH = math.min(avail, w * 1.85);
+        final slot = textH / 15;
+        final opening = widget.page <= 2;
+        final base = w * 100 / _refLineWidth;
+        var fs = base;
+        final widest = widths.fold(0.0, math.max);
+        if (!opening) {
+          // أكبر خط يتسع به أعرض أسطر هذه الصفحة، ولا يبعد كثيراً عن خط سائر الصفحات.
+          if (widest > 0) fs = (w * 100 / widest).clamp(base, base * 1.12);
+        } else {
+          fs = base * 1.08;
+        }
+        fs = math.min(fs, slot / 1.7);
+        widget.onFitFont?.call(fs);
+
+        final rows = <Widget>[];
+        for (var i = 0; i < lines.length; i++) {
+          final l = lines[i];
+          Widget child;
+          if (l.kind == 'h') {
+            final sura = db.suras[l.sura - 1];
+            child = SuraHeader(
+              number: sura.id,
+              name: sura.name,
+              ayat: sura.ayat,
+              height: slot * 0.94,
+              fontSize: fs * 0.95,
+            );
+          } else if (l.kind == 'b') {
+            final key = -l.sura;
+            final bw = db.basmala.split(' ');
+            child = Text.rich(
+              TextSpan(
+                style: TextStyle(backgroundColor: widget.currentKey == key ? pal.highlight : null),
+                children: [
+                  for (var k = 0; k < bw.length; k++)
+                    TextSpan(
+                      text: k < bw.length - 1 ? '${bw[k]} ' : bw[k],
+                      recognizer: _wordTap('$key:$k', null),
+                      style: _wordStyle(widget.wordStates?['$key:$k'], pal),
+                    ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(fontFamily: quranFont, fontSize: fs, height: 1.2, color: ink),
+            );
+          } else {
+            final row = tokens[i];
+            final natural = widths[i] * fs / 100;
+            final gaps = math.max(1, row.length - 1);
+            // يُمدّ السطر ليملأ العرض، إلا أسطر أول صفحتين والأسطر القصيرة التي في
+            // وسط الصفحة في المطبوع (كآخر سطر في سورة الإخلاص والناس): أقصر من 58% من أعرض سطر.
+            final centered = opening || widths[i] < widest * 0.58;
+            final spacing = !centered && natural < w ? (w - natural) / gaps - 0.3 : 0.0;
+            final spans = <InlineSpan>[];
+            final recs = <int, GestureRecognizer>{};
+            for (var k = 0; k < row.length; k++) {
+              final (a, wi, text) = row[k];
+              final rec = recs[a.id] ??= _tap(a);
+              final isNumber = wi == wordsOf(a).length - 1;
+              final key = '${a.id}:$wi';
+              final st = isNumber ? null : _wordStyle(widget.wordStates?[key], pal);
+              spans.add(
+                TextSpan(
+                  text: k < row.length - 1 ? '$text ' : text,
+                  recognizer: isNumber ? rec : _wordTap(key, rec),
+                  style: TextStyle(backgroundColor: _ayaBg(a, s, pal)).merge(st),
+                ),
+              );
+            }
+            child = Text.rich(
+              TextSpan(children: spans),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(fontFamily: quranFont, fontSize: fs, height: 1.2, color: ink, wordSpacing: spacing),
+            );
+            // سطر أعرض من الصفحة (نادر): يُصغَّر قليلاً حتى يتسع.
+            if (natural > w) child = FittedBox(fit: BoxFit.scaleDown, child: child);
+          }
+          rows.add(
+            SizedBox(
+              height: slot,
+              child: Center(child: child),
+            ),
+          );
+        }
+
+        final body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _pageHead(db, pal, topRow),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rows,
+              ),
+            ),
+            _pageFoot(pal, footer),
+          ],
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(hPad, 6, hPad, 6),
+          child: CustomPaint(
+            painter: PageFramePainter(color: AppColors.wheat),
+            child: Padding(padding: const EdgeInsets.all(frame + inner), child: body),
+          ),
+        );
+      },
+    );
   }
+
+  static const _zoomLine = 2.05;
+  static double _headerHeight(double fs) => math.max(48, fs * 2.3 + 14);
 
   @override
   Widget build(BuildContext context) {
@@ -1187,6 +1426,15 @@ class _QuranPageViewState extends State<QuranPageView> {
       builder: (c, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final ayat = snap.data!;
+        if (widget.fit) {
+          return FutureBuilder<List<MushafLine>>(
+            future: _lines,
+            builder: (c, ls) {
+              if (!ls.hasData) return const SizedBox.shrink();
+              return _madinaPage(ayat, ls.data!, s, db, pal, ink);
+            },
+          );
+        }
         final blocks = _blocks(ayat, db);
         return LayoutBuilder(
           builder: (c, box) {
@@ -1195,20 +1443,9 @@ class _QuranPageViewState extends State<QuranPageView> {
             }
             _recognizers.clear();
             _ayaPos.clear();
-            final fit = widget.fit;
-            const hPad = 14.0, frame = 6.0;
             const topRow = 30.0, footer = 26.0;
-            final scaler = MediaQuery.textScalerOf(context);
-            final innerW = box.maxWidth - 2 * (hPad + frame + 8);
-            final double fs;
-            if (fit) {
-              final avail = box.maxHeight - 2 * (frame + 8) - topRow - footer - 12;
-              fs = _fitFont(blocks, db, Size(innerW, avail), scaler);
-              widget.onFitFont?.call(fs);
-            } else {
-              fs = widget.zoomFont;
-            }
-            final line = fit ? _fitLine : _zoomLine;
+            final fs = widget.zoomFont;
+            const line = _zoomLine;
 
             while (_blockKeys.length < blocks.length) {
               _blockKeys.add(GlobalKey());
@@ -1298,61 +1535,9 @@ class _QuranPageViewState extends State<QuranPageView> {
               );
             }
 
-            final sura = db.suraOfPage(widget.page);
-            final head = GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onHeaderTap,
-              child: SizedBox(
-                height: topRow,
-                child: Row(
-                  children: [
-                    Text(
-                      'سورة ${sura.name}',
-                      style: TextStyle(fontSize: 13, color: pal.muted, fontWeight: FontWeight.w500),
-                    ),
-                    const Spacer(),
-                    Text(
-                      'الجزء ${db.juzOfPage(widget.page)}',
-                      style: TextStyle(fontSize: 13, color: pal.muted, fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-              ),
-            );
-            final foot = SizedBox(
-              height: footer,
-              child: Center(
-                child: Text('${widget.page}', style: TextStyle(color: pal.muted, fontSize: 13)),
-              ),
-            );
+            final head = _pageHead(db, pal, topRow);
+            final foot = _pageFoot(pal, footer);
 
-            if (fit) {
-              final body = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  head,
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        key: _viewportKey,
-                        controller: _scroll,
-                        physics: const ClampingScrollPhysics(),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-                      ),
-                    ),
-                  ),
-                  foot,
-                ],
-              );
-              // إطار رفيع مزدوج كإطار صفحات المصحف المطبوع.
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(hPad, 6, hPad, 6),
-                child: CustomPaint(
-                  painter: PageFramePainter(color: AppColors.wheat),
-                  child: Padding(padding: const EdgeInsets.all(frame + 8), child: body),
-                ),
-              );
-            }
             final content = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [head, ...children, const SizedBox(height: 10), foot],
@@ -1402,7 +1587,12 @@ Future<void> showAyaSheet(BuildContext context, Aya a) {
               children: [
                 Text(
                   'سورة $suraName · الآية ${a.aya}',
-                  style: const TextStyle(fontFamily: readingFont, fontSize: 17, fontWeight: FontWeight.w700, height: 1.45),
+                  style: const TextStyle(
+                    fontFamily: readingFont,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    height: 1.45,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text('الصفحة ${a.page} · الجزء ${a.juz}', style: TextStyle(color: pal.muted, fontSize: 13)),

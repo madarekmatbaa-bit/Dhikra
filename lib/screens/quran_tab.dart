@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../db/quran_db.dart';
-import '../services/notifications.dart';
 import '../state/app_state.dart';
 import '../state/quran_review.dart';
 import '../theme.dart';
@@ -14,6 +13,8 @@ import '../widgets/ornaments.dart';
 import 'quran_notes.dart';
 import 'quran_reader.dart';
 import 'quran_setup.dart';
+
+export 'quran_setup.dart' show openWirdManager, openWirdEditor;
 
 class QuranTab extends StatefulWidget {
   const QuranTab({super.key});
@@ -61,12 +62,24 @@ class _QuranTabState extends State<QuranTab> {
               actions: [
                 HeadAction(Icons.sticky_note_2_outlined, 'الغلطات والمتشابهات',
                     () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QuranNotesScreen()))),
-                if (q.enabled) HeadAction(Icons.tune, 'إعدادات الورد', () => openQuranSetup(context)),
+                HeadAction(Icons.tune, 'إدارة الورد', () => openWirdManager(context)),
               ],
             ),
             const SizedBox(height: 6),
             const SizedBox(height: 10),
-            if (!q.enabled) const _Intro() else const QuranTodayCard(),
+            if (!q.enabled)
+              const _Intro()
+            else ...[
+              for (final w in q.todays) ...[QuranWirdCard(w), const SizedBox(height: 10)],
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => openWirdManager(context),
+                  icon: const Icon(Icons.tune, size: 19),
+                  label: Text(q.wirds.length == 1 ? 'إدارة الورد: أضف ورداً آخر أو عدّله' : 'إدارة الورد'),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             // حيث توقفت والتسميع في لوح واحد بنصفين.
             Card(
@@ -179,6 +192,7 @@ void openMushaf(BuildContext context, int page,
         int? sura,
         int? aya,
         Future<void> Function()? onFinish,
+        int? wirdId,
         bool listen = false}) =>
     Navigator.push(
       context,
@@ -190,22 +204,21 @@ void openMushaf(BuildContext context, int page,
           highlightSura: sura,
           highlightAya: aya,
           onFinishPortion: onFinish,
+          wirdId: wirdId,
           listenAnywhere: listen,
         ),
       ),
     );
 
 /// يفتح ورد اليوم في المصحف من حيث وقف فيه.
-void openQuranWird(BuildContext context) {
+void openQuranWird(BuildContext context, QuranWird w) {
   final q = context.read<AppState>().quran;
-  final t = q.today;
-  if (t == null || t.isEmpty) return;
-  final start = t.done || t.reached < t.pages.first ? t.pages.first : t.reached.clamp(t.pages.first, t.pages.last);
-  openMushaf(context, start, portion: t.pages, title: 'ورد اليوم', onFinish: t.done ? null : () => q.markDone(true));
+  final pages = w.pages;
+  if (pages.isEmpty) return;
+  final start = w.done || w.reached < w.from ? w.from : w.reached.clamp(w.from, w.to);
+  openMushaf(context, start,
+      portion: pages, title: w.name, wirdId: w.id, onFinish: w.done ? null : () => q.markDone(w.id, true));
 }
-
-void openQuranSetup(BuildContext context) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const QuranSetupScreen()));
 
 class _Intro extends StatelessWidget {
   const _Intro();
@@ -217,57 +230,44 @@ class _Intro extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('ورد يومي من المصحف', style: TextStyle(fontFamily: readingFont, fontSize: 19, fontWeight: FontWeight.w700, height: 1.45)),
         const SizedBox(height: 6),
-        Text('تختار عدد الصفحات كل يوم، 10 أو 20 أو 30، ويمضي بك الورد في المصحف بالترتيب حتى تختم ثم يبدأ من جديد.',
+        Text('تحدّد من أين تبدأ وكم صفحة كل يوم أو في كم يوم تختم، ويمضي بك الورد في المصحف بالترتيب حتى تختم ثم يبدأ من جديد. ولك أن تجعل أكثر من ورد: ورد الصباح وورد المساء.',
             style: TextStyle(color: pal.muted, fontSize: 14, height: 1.6)),
         const SizedBox(height: 14),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(onPressed: () => openQuranSetup(context), child: const Text('حدّد وردك')),
+          child: FilledButton(onPressed: () => openWirdEditor(context), child: const Text('حدّد وردك')),
         ),
       ]),
     );
   }
 }
 
-/// بطاقة ورد القرآن لليوم، تُستعمل هنا وفي الصفحة الرئيسية.
-class QuranTodayCard extends StatelessWidget {
-  const QuranTodayCard({super.key});
+/// بطاقة ورد من أوراد القرآن لليوم: من أي صفحة إلى أي صفحة، وكم قرأ منه.
+class QuranWirdCard extends StatelessWidget {
+  final QuranWird w;
+  const QuranWirdCard(this.w, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final q = s.quran;
     final pal = Palette.of(context);
-    final t = q.today;
-    if (!q.enabled) {
-      return SectionCard(
-        color: pal.soft,
-        onTap: () => openQuranSetup(context),
-        child: const Row(children: [
-          Icon(Icons.auto_stories_outlined, color: AppColors.olive),
-          SizedBox(width: 12),
-          Expanded(child: Text('حدّد ورداً يومياً من المصحف: 10 أو 20 أو 30 صفحة.', style: TextStyle(fontSize: 15))),
-          Icon(Icons.chevron_left),
-        ]),
-      );
-    }
-    if (t == null || t.isEmpty) return const SizedBox.shrink();
-    final read = t.readCount;
-    final total = t.pages.length;
-    final first = s.quranDb.suraOfPage(t.pages.first).name;
-    final last = s.quranDb.suraOfPage(t.pages.last).name;
+    final read = w.readCount;
+    final total = w.pages.length;
+    final first = s.quranDb.suraOfPage(w.from).name;
+    final last = s.quranDb.suraOfPage(w.to).name;
     return SectionCard(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Expanded(
-            child: Text('ورد القرآن', style: TextStyle(fontFamily: readingFont, fontSize: 18, fontWeight: FontWeight.w700, height: 1.45)),
+          Expanded(
+            child: Text(w.name, style: const TextStyle(fontFamily: readingFont, fontSize: 18, fontWeight: FontWeight.w700, height: 1.45)),
           ),
-          Text(t.done ? 'تمّ' : '$read من $total', style: TextStyle(color: t.done ? AppColors.sage : pal.muted, fontSize: 14, fontWeight: FontWeight.w500)),
+          Text(t(w.done, read, total), style: TextStyle(color: w.done ? AppColors.sage : pal.muted, fontSize: 14, fontWeight: FontWeight.w500)),
         ]),
         const SizedBox(height: 2),
         Text(
-          'الصفحات ${t.pages.first}–${t.pages.last} · ${first == last ? 'سورة $first' : 'من $first إلى $last'}',
+          'من صفحة ${w.from} إلى صفحة ${w.to} · ${first == last ? 'سورة $first' : 'من $first إلى $last'}',
           style: TextStyle(color: pal.muted, fontSize: 13.5),
         ),
         const SizedBox(height: 12),
@@ -276,41 +276,34 @@ class QuranTodayCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: FilledButton(
-              onPressed: () => openQuranWird(context),
-              child: Text(t.done ? 'اقرأ مرة أخرى' : read == 0 ? 'ابدأ الورد' : 'أكمل من صفحة ${t.reached}'),
+              onPressed: () => openQuranWird(context, w),
+              child: Text(w.done ? 'اقرأ مرة أخرى' : read == 0 ? 'ابدأ من صفحة ${w.from}' : 'أكمل من صفحة ${w.reached}'),
             ),
           ),
           const SizedBox(width: 8),
           IconButton.outlined(
-            tooltip: t.done ? 'إلغاء الإتمام' : 'قرأته',
-            onPressed: () => q.markDone(!t.done),
-            icon: Icon(t.done ? Icons.check_circle : Icons.check, color: t.done ? AppColors.sage : null),
+            tooltip: w.done ? 'إلغاء الإتمام' : 'قرأته',
+            onPressed: () => q.markDone(w.id, !w.done),
+            icon: Icon(w.done ? Icons.check_circle : Icons.check, color: w.done ? AppColors.sage : null),
           ),
         ]),
-        if (q.khatmas > 0 || t.done)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              [
-                if (q.khatmas > 0) 'ختماتك: ${q.khatmas}',
-                'الختم بعد ${daysWord(q.daysToKhatma)}',
-              ].join(' · '),
-              style: TextStyle(color: pal.muted, fontSize: 12.5),
-            ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            [
+              '${w.perDay} صفحة كل يوم',
+              if (w.khatmas > 0) 'ختماتك: ${w.khatmas}',
+              'الختم بعد ${daysWord(w.daysToKhatma)}',
+            ].join(' · '),
+            style: TextStyle(color: pal.muted, fontSize: 12.5),
           ),
+        ),
       ]),
     );
   }
-}
 
-/// تذكير ورد القرآن، يُستعمل في شاشة الإعدادات.
-Future<void> pickQuranReminder(BuildContext context) async {
-  final q = context.read<AppState>().quran;
-  final t = await showTimePicker(context: context, initialTime: q.reminder ?? const TimeOfDay(hour: 5, minute: 30));
-  if (t != null) await q.setReminder(t);
+  static String t(bool done, int read, int total) => done ? 'تمّ' : '$read من $total';
 }
-
-String quranReminderLabel(QuranReview q) => q.reminder == null ? 'مطفأ' : formatTime(q.reminder!);
 
 class _HalfTile extends StatelessWidget {
   final IconData icon;

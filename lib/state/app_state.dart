@@ -150,7 +150,7 @@ class AppState extends ChangeNotifier {
         prayerAlerts: prayerAlerts,
         morningAfterFajr: morningAfterFajr,
         eveningAfterAsr: eveningAfterAsr,
-        quran: quran.enabled ? quran.reminder : null,
+        quran: quran.reminders,
         library: library.books.any((b) => !b.finished) ? library.reminder : null,
       ));
 
