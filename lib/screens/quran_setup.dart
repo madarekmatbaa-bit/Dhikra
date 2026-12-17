@@ -157,21 +157,37 @@ class _WirdEditScreenState extends State<WirdEditScreen> {
   int _daysFor(int n) => (_left / n).ceil();
   int get _perDay => byDays ? (_left / days).ceil().clamp(1, quranPages) : perDay;
 
+  bool saving = false;
+
   Future<void> _save() async {
+    if (saving) return;
+    setState(() => saving = true);
     final q = context.read<AppState>().quran;
     final n = name.text.trim().isEmpty ? 'ورد القرآن' : name.text.trim();
     final isNew = widget.wird == null;
-    if (reminder != null) await Reminders.requestPermission();
-    await q.saveWird(
-      id: widget.wird?.id,
-      name: n,
-      perDay: _perDay,
-      start: isNew || startChanged ? start : null,
-      reminder: () => reminder == null ? null : timeKey(reminder!),
-    );
-    if (!mounted) return;
-    toast(context, isNew ? 'أُضيف $n' : 'حُفظ $n');
-    Navigator.pop(context);
+    try {
+      if (reminder != null) {
+        try {
+          await Reminders.requestPermission();
+        } catch (_) {
+          // طلب الإذن لا يمنع الحفظ.
+        }
+      }
+      await q.saveWird(
+        id: widget.wird?.id,
+        name: n,
+        perDay: _perDay,
+        start: isNew || startChanged ? start : null,
+        reminder: () => reminder == null ? null : timeKey(reminder!),
+      );
+      if (!mounted) return;
+      toast(context, '${isNew ? 'أُضيف' : 'حُفظ'} $n${q.scheduleFailed ? '، وتعذّر ضبط التذكير' : ''}');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) toast(context, 'تعذّر الحفظ: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   Future<void> _delete() async {
@@ -223,7 +239,7 @@ class _WirdEditScreenState extends State<WirdEditScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 30),
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
         children: [
           const _Head('اسم الورد'),
           TextField(controller: name, decoration: const InputDecoration(hintText: 'ورد الصباح')),
@@ -325,9 +341,14 @@ class _WirdEditScreenState extends State<WirdEditScreen> {
               },
             ),
           ),
-          const SizedBox(height: 22),
-          FilledButton(onPressed: _save, child: Text(widget.wird == null ? 'احفظ الورد' : 'حفظ')),
         ],
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+        child: FilledButton(
+          onPressed: saving ? null : _save,
+          child: Text(widget.wird == null ? 'احفظ الورد' : 'حفظ'),
+        ),
       ),
     );
   }

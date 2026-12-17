@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dhikra/db/quran_db.dart';
 import 'package:dhikra/state/quran_review.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,5 +73,21 @@ void main() {
     final b = QuranWird.fromJson(w.toJson());
     expect((b.name, b.perDay, b.next, b.reminder, b.from, b.to, b.readCount), ('ورد الليل', 4, 9, '21:00', 5, 8, 2));
     expect(b.daysToKhatma, 150);
+  });
+
+  test('تعذّر جدولة التذكير لا يمنع حفظ تعديل الورد', () async {
+    final q2 = QuranReview(
+      db: QuranDb(),
+      userDb: () => throw UnimplementedError(),
+      prefs: () => prefs,
+      clock: () => now,
+      changed: () {},
+      reschedule: () async => throw Exception('alarm'),
+    );
+    final w = await q2.saveWird(name: 'ورد القرآن', perDay: 20, start: 1);
+    expect(q2.scheduleFailed, isTrue);
+    await q2.saveWird(id: w.id, name: 'ورد القرآن', perDay: 10, start: 72, reminder: () => '07:30');
+    final saved = QuranWird.fromJson(Map<String, dynamic>.from((jsonDecode(prefs.getString('q_wirds')!) as List).first as Map));
+    expect((saved.perDay, saved.from, saved.to, saved.reminder), (10, 72, 81, '07:30'));
   });
 }
