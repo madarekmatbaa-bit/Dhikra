@@ -363,15 +363,29 @@ class QuranReview {
       await _put(w);
     }
     changed();
-    await reschedule();
+    await _tryReschedule();
     return w;
+  }
+
+  /// صار true إن تعذّرت جدولة التذكيرات في آخر حفظ.
+  bool scheduleFailed = false;
+
+  /// خطأ في جدولة الإشعارات لا يُفشل حفظ الورد نفسه.
+  Future<void> _tryReschedule() async {
+    try {
+      await reschedule();
+      scheduleFailed = false;
+    } catch (e) {
+      debugPrint('reschedule failed: $e');
+      scheduleFailed = true;
+    }
   }
 
   Future<void> deleteWird(int id) async {
     wirds = [for (final w in wirds) if (w.id != id) w];
     await _save();
     changed();
-    await reschedule();
+    await _tryReschedule();
   }
 
   /// يرتّب الأوراد كما تظهر في الصفحة الرئيسية ([newIndex] بعد رفع الورد من مكانه).
