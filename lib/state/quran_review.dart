@@ -186,9 +186,11 @@ class QuranWird {
       );
 
   /// ورد اليوم بتاريخ [day]، يبدأ من موضعه ويمضي [perDay] صفحة.
+  /// إن لم يتمّ الورد السابق بقي ما وصل إليه فيه، فيفتح الورد حيث وقف.
   QuranWird startDay(String day) {
     final p = wirdPages(next, perDay);
-    return copyWith(date: day, from: p.first, to: p.last, reached: 0, done: false);
+    final keep = !done && reached >= p.first && reached <= p.last;
+    return copyWith(date: day, from: p.first, to: p.last, reached: keep ? reached : 0, done: false);
   }
 }
 
@@ -355,7 +357,7 @@ class QuranReview {
       w = old.copyWith(name: name, perDay: perDay, reminder: reminder);
       final todayOpen = old.date == _today && !old.done;
       if (start != null) {
-        w = w.copyWith(next: start.clamp(1, quranPages));
+        w = w.copyWith(next: start.clamp(1, quranPages), reached: 0);
       } else if (todayOpen) {
         w = w.copyWith(next: old.from);
       }

@@ -52,9 +52,19 @@ void main() {
     await q.ensureToday();
     expect(q.wird(m.id)!.from, 31);
 
+    // ما وصل إليه في ورد لم يتمّه يبقى محفوظاً في الأيام التالية
+    await q.notePage(m.id, 35);
+    now = now.add(const Duration(days: 1));
+    await q.ensureToday();
+    expect((q.wird(m.id)!.from, q.wird(m.id)!.reached, q.wird(m.id)!.readCount), (31, 35, 5));
+
     // التعديل يحفظ الموضع، والحذف يرفع الورد
     await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20);
-    expect((q.wird(m.id)!.name, q.wird(m.id)!.from, q.wird(m.id)!.to), ('ورد الفجر', 31, 50));
+    expect((q.wird(m.id)!.name, q.wird(m.id)!.from, q.wird(m.id)!.to, q.wird(m.id)!.reached), ('ورد الفجر', 31, 50, 35));
+    // تغيير موضع البدء يبدأ الورد من جديد
+    await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20, start: 30);
+    expect((q.wird(m.id)!.from, q.wird(m.id)!.reached), (30, 0));
+    await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20, start: 31);
     await q.deleteWird(e.id);
     expect(q.wirds.length, 1);
     expect(prefs.getString('q_wirds'), contains('ورد الفجر'));
