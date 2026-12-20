@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dhikra/db/quran_db.dart';
 import 'package:dhikra/state/quran_review.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,9 +52,19 @@ void main() {
     await q.ensureToday();
     expect(q.wird(m.id)!.from, 31);
 
+    // ما وصل إليه في ورد لم يتمّه يبقى محفوظاً في الأيام التالية
+    await q.notePage(m.id, 35);
+    now = now.add(const Duration(days: 1));
+    await q.ensureToday();
+    expect((q.wird(m.id)!.from, q.wird(m.id)!.reached, q.wird(m.id)!.readCount), (31, 35, 5));
+
     // التعديل يحفظ الموضع، والحذف يرفع الورد
     await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20);
-    expect((q.wird(m.id)!.name, q.wird(m.id)!.from, q.wird(m.id)!.to), ('ورد الفجر', 31, 50));
+    expect((q.wird(m.id)!.name, q.wird(m.id)!.from, q.wird(m.id)!.to, q.wird(m.id)!.reached), ('ورد الفجر', 31, 50, 35));
+    // تغيير موضع البدء يبدأ الورد من جديد
+    await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20, start: 30);
+    expect((q.wird(m.id)!.from, q.wird(m.id)!.reached), (30, 0));
+    await q.saveWird(id: m.id, name: 'ورد الفجر', perDay: 20, start: 31);
     await q.deleteWird(e.id);
     expect(q.wirds.length, 1);
     expect(prefs.getString('q_wirds'), contains('ورد الفجر'));
@@ -71,5 +83,21 @@ void main() {
     final b = QuranWird.fromJson(w.toJson());
     expect((b.name, b.perDay, b.next, b.reminder, b.from, b.to, b.readCount), ('ورد الليل', 4, 9, '21:00', 5, 8, 2));
     expect(b.daysToKhatma, 150);
+  });
+
+  test('تعذّر جدولة التذكير لا يمنع حفظ تعديل الورد', () async {
+    final q2 = QuranReview(
+      db: QuranDb(),
+      userDb: () => throw UnimplementedError(),
+      prefs: () => prefs,
+      clock: () => now,
+      changed: () {},
+      reschedule: () async => throw Exception('alarm'),
+    );
+    final w = await q2.saveWird(name: 'ورد القرآن', perDay: 20, start: 1);
+    expect(q2.scheduleFailed, isTrue);
+    await q2.saveWird(id: w.id, name: 'ورد القرآن', perDay: 10, start: 72, reminder: () => '07:30');
+    final saved = QuranWird.fromJson(Map<String, dynamic>.from((jsonDecode(prefs.getString('q_wirds')!) as List).first as Map));
+    expect((saved.perDay, saved.from, saved.to, saved.reminder), (10, 72, 81, '07:30'));
   });
 }
