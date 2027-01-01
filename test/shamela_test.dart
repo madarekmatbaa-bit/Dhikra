@@ -58,6 +58,13 @@ void main() {
     ]);
   });
 
+  test('زر «اذهب» ليس جزءاً', () {
+    expect(cleanPart('اذهب'), isNull);
+    expect(cleanPart('2'), '2');
+    expect(const TextPage(1, 'اذهب', '4', '', '').label, 'ص 4');
+    expect(const TextPage(1, '٣', '4', '', '').label, 'ج ٣ · ص 4');
+  });
+
   test('بطاقة الكتاب من الشاملة', () {
     final i = parseShamelaInfo(_info);
     expect(i.title, 'كتاب التوحيد');
@@ -79,6 +86,22 @@ void main() {
     final pages = splitIntoPages(text, 60);
     expect(pages.length, greaterThan(2));
     expect(pages.join('\n'), text);
+  });
+
+  test('كتب المؤلف من صفحته في الشاملة', () {
+    expect(parseShamelaAuthorId('https://shamela.ws/author/208'), 208);
+    expect(parseShamelaAuthorId('https://shamela.ws/book/208'), isNull);
+    const page = '''<html><body><h1>مساعد الطيار</h1>
+<div class="side"><ul><li><a href="/book/9">كتاب جانبي</a></li></ul></div>
+<div class="list">
+  <div class="row"><a href="https://shamela.ws/book/101">أنواع التصنيف</a></div>
+  <div class="row"><a href="https://shamela.ws/book/102">شرح مقدمة التفسير</a></div>
+  <div class="row"><a href="https://shamela.ws/book/103">فصول في أصول التفسير</a></div>
+  <div class="row"><a href="https://shamela.ws/book/103">فصول في أصول التفسير</a></div>
+</div></body></html>''';
+    final a = parseShamelaAuthor(page);
+    expect(a.name, 'مساعد الطيار');
+    expect(a.books.map((b) => b.$1).toList(), [101, 102, 103]);
   });
 
   test('قراءة EPUB من shamela2epub', () {

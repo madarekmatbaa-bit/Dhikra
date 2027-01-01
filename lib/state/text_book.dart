@@ -17,7 +17,8 @@ class TextPage {
   /// «ج 2 · ص 45» أو «ص 45» أو «صفحة 12».
   String get label {
     if (printed == null) return 'صفحة $n';
-    return part == null ? 'ص $printed' : 'ج $part · ص $printed';
+    final p = cleanPart(part);
+    return p == null ? 'ص $printed' : 'ج $p · ص $printed';
   }
 }
 

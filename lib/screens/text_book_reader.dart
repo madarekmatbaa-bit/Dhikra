@@ -45,7 +45,7 @@ class _TextBookReaderState extends State<TextBookReader> {
     final b = widget.book;
     highlight = widget.highlight;
     page = widget.page ??
-        (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3 ? b.position : b.lastPage);
+        (b.hasWird && (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3) ? b.position : b.lastPage);
     page = page.clamp(1, b.pages);
     _pages = PageController(initialPage: page - 1);
     _load(page).then((p) {
@@ -205,8 +205,12 @@ class _TextBookReaderState extends State<TextBookReader> {
     final b = s.library.byId(widget.book.id) ?? widget.book;
     final pal = Palette.of(context);
     final ch = chapter;
+    final bw = readerBlackWhite(context);
     return Scaffold(
+      backgroundColor: bw.bg,
       appBar: AppBar(
+        backgroundColor: bw.bg,
+        surfaceTintColor: Colors.transparent,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(b.title, style: const TextStyle(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
           Text(
@@ -278,7 +282,8 @@ class _PageView extends StatelessWidget {
       builder: (c, snap) {
         if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         final p = snap.data;
-        final style = TextStyle(fontFamily: readingFont, fontSize: s.fontSize, height: 1.9);
+        final bw = readerBlackWhite(context);
+        final style = TextStyle(fontFamily: readingFont, fontSize: s.fontSize, height: 1.9, color: bw.ink);
         final mark = highlight == null ? null : looseArabicPattern(highlight!);
         return ListView(
           padding: const EdgeInsets.fromLTRB(22, 18, 22, 40),
@@ -286,7 +291,7 @@ class _PageView extends StatelessWidget {
             Row(children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(color: pal.soft, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: bw.ink.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(10)),
                 child: Text(p?.label ?? 'صفحة $number', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
               ),
               const Spacer(),
@@ -299,11 +304,11 @@ class _PageView extends StatelessWidget {
               _Selectable(text: p.body, style: style, mark: mark, onSave: onSave),
               if (p.notes.isNotEmpty) ...[
                 const SizedBox(height: 18),
-                Divider(color: pal.muted.withValues(alpha: 0.4), endIndent: 180),
+                Divider(color: bw.ink.withValues(alpha: 0.3), endIndent: 180),
                 const SizedBox(height: 6),
                 _Selectable(
                   text: p.notes,
-                  style: style.copyWith(fontSize: s.fontSize * 0.78, color: pal.muted, height: 1.7),
+                  style: style.copyWith(fontSize: s.fontSize * 0.78, color: bw.ink.withValues(alpha: 0.72), height: 1.7),
                   mark: mark,
                   onSave: onSave,
                 ),
@@ -377,3 +382,8 @@ class _Selectable extends StatelessWidget {
     );
   }
 }
+
+/// القراءة بالأبيض والأسود: خلفية بيضاء ونص أسود، وفي الوضع الليلي العكس. أوضح للعين من الألوان المائلة.
+({Color bg, Color ink}) readerBlackWhite(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? (bg: Colors.black, ink: Colors.white)
+    : (bg: Colors.white, ink: Colors.black);

@@ -82,7 +82,7 @@ class TodayScreen extends StatelessWidget {
       total++;
       if (s.todayLog?.done ?? false) done++;
     }
-    for (final b in s.library.books.where((b) => !b.finished)) {
+    for (final b in s.library.wirdBooks) {
       total++;
       if (s.library.todayOf(b.id)?.done ?? false) done++;
     }
@@ -158,7 +158,7 @@ class _Ledger extends StatelessWidget {
     }
 
     // الكتب
-    for (final b in s.library.books.where((b) => !b.finished)) {
+    for (final b in s.library.wirdBooks) {
       final t = s.library.todayOf(b.id);
       final target = t?.target ?? b.perDay;
       rows.add(_LedgerRow(

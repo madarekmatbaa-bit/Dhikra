@@ -32,6 +32,8 @@ class Book {
       {this.shelf, this.finishedAt, this.kind, this.author, this.source});
 
   bool get isText => kind == 'text';
+  /// ورد يومي بعدد صفحات، أو قراءة حرة (perDay = 0) تحفظ أين وصل فقط.
+  bool get hasWird => perDay > 0;
   int? get shamelaId => source != null && source!.startsWith('shamela:') ? int.tryParse(source!.substring(8)) : null;
 
   bool get finished => position > pages;
@@ -103,6 +105,9 @@ class Library {
     await ensureToday(notify: false);
   }
 
+  /// الكتب التي لها ورد اليوم.
+  List<Book> get wirdBooks => books.where((b) => !b.finished && b.hasWird).toList();
+
   Book? byId(int id) => books.where((b) => b.id == id).firstOrNull;
   List<BookLog> logsOf(int id) => _logs[id] ?? const [];
 
@@ -135,7 +140,7 @@ class Library {
   Future<void> ensureToday({bool notify = true}) async {
     var added = false;
     for (final b in books) {
-      if (b.finished || todayOf(b.id) != null) continue;
+      if (b.finished || !b.hasWird || todayOf(b.id) != null) continue;
       await _putLog(b.id, BookLog(_today, b.position, min(b.position + b.perDay - 1, b.pages), 0, false));
       added = true;
     }
@@ -230,9 +235,15 @@ class Library {
     await load();
     final nb = byId(b.id)!;
     final t = todayOf(b.id);
-    if (t != null && !t.done && (perDay != null || position != null)) {
+    if (t != null && !t.done && nb.hasWird && (perDay != null || position != null)) {
       final from = position ?? t.fromPos;
       await _putLog(b.id, BookLog(t.date, from, min(from + nb.perDay - 1, nb.pages), t.readCount, false));
+    } else if (t != null && !nb.hasWird) {
+      // صار قراءة حرة: لا ورد اليوم.
+      await userDb().delete('book_logs', where: 'book_id = ? AND date = ?', whereArgs: [b.id, t.date]);
+      _logs[b.id]?.removeWhere((l) => l.date == t.date);
+    } else if (t == null) {
+      await ensureToday(notify: false);
     }
     changed();
   }
@@ -300,7 +311,7 @@ class Library {
   }
 
   DateTime? finishDate(Book b) {
-    if (b.finished) return null;
+    if (b.finished || !b.hasWird) return null;
     final left = b.pages - b.position + 1;
     return dateOnly(clock()).add(Duration(days: (left / max(1, b.perDay)).ceil() - 1));
   }

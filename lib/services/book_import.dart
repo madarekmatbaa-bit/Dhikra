@@ -67,6 +67,10 @@ class ShamelaImport {
     throw last ?? const HttpException('تعذر الاتصال');
   }
 
+  /// صفحة المؤلف وقائمة كتبه.
+  Future<ShamelaAuthor> fetchAuthor(int authorId) async =>
+      parseShamelaAuthor(await _get(shamelaAuthorUrl(authorId)));
+
   /// بطاقة الكتاب: العنوان والمؤلف والقسم.
   Future<ShamelaInfo> fetchInfo() async {
     final i = parseShamelaInfo(await _get(shamelaBookUrl(id)));
