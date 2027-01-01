@@ -118,7 +118,7 @@ ShamelaPage parseShamelaPage(String source, int bookId) {
       e = e.nextElementSibling;
     }
   }
-  if (part != null && (part.isEmpty || part.contains('الأجزاء'))) part = null;
+  part = cleanPart(part);
 
   final nass = doc.querySelector('.nass');
   var body = '', notes = '';
@@ -202,6 +202,14 @@ String tidyLines(String s) => s
     .map((l) => l.replaceAll(RegExp(r'[ \t\u00a0]+'), ' ').trim())
     .where((l) => l.isNotEmpty)
     .join('\n');
+
+/// الجزء رقم؛ وإن لم يكن للكتاب أجزاء فالزر المجاور يكون «اذهب» أو قائمة الأجزاء، فنتجاهله.
+String? cleanPart(String? part) {
+  if (part == null) return null;
+  final p = part.trim();
+  if (p.isEmpty || p.length > 20 || !RegExp(r'[0-9٠-٩]').hasMatch(p)) return null;
+  return p;
+}
 
 String _clean(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
