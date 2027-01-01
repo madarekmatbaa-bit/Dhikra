@@ -34,7 +34,7 @@ class _BookReaderState extends State<BookReader> {
     textMode = context.read<AppState>().library.textMode(b.id);
     _openDoc();
     // نفتح على موضع الورد إن كان القارئ قد ابتعد عنه، وإلا على آخر صفحة فُتحت.
-    page = (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3 ? b.position : b.lastPage)
+    page = (b.hasWird && (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3) ? b.position : b.lastPage)
         .clamp(1, b.pages);
     _textPages = PageController(initialPage: page - 1);
   }
@@ -206,7 +206,7 @@ class BookWirdBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final lib = context.watch<AppState>().library;
     final b = lib.byId(book.id) ?? book;
-    final t = lib.todayOf(b.id);
+    final t = b.hasWird ? lib.todayOf(b.id) : null;
     return t == null
         ? const SizedBox.shrink()
         : SafeArea(

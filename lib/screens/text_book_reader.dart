@@ -45,7 +45,7 @@ class _TextBookReaderState extends State<TextBookReader> {
     final b = widget.book;
     highlight = widget.highlight;
     page = widget.page ??
-        (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3 ? b.position : b.lastPage);
+        (b.hasWird && (b.lastPage < b.position - 1 || b.lastPage > b.position + b.perDay * 3) ? b.position : b.lastPage);
     page = page.clamp(1, b.pages);
     _pages = PageController(initialPage: page - 1);
     _load(page).then((p) {

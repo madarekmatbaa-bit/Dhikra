@@ -204,3 +204,47 @@ String tidyLines(String s) => s
     .join('\n');
 
 String _clean(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+String shamelaAuthorUrl(int id) => 'https://$shamelaHost/author/$id';
+
+/// رقم المؤلف من رابط مثل ‎https://shamela.ws/author/208‎.
+int? parseShamelaAuthorId(String input) {
+  final m = RegExp(r'shamela\.ws/+author/+(\d+)').firstMatch(_westernDigits(input.trim()));
+  return m == null ? null : int.tryParse(m.group(1)!);
+}
+
+class ShamelaAuthor {
+  final String name;
+  final List<(int, String)> books; // رقم الكتاب وعنوانه
+  const ShamelaAuthor(this.name, this.books);
+}
+
+/// صفحة المؤلف: اسمه وقائمة كتبه. نأخذ أكبر مجموعة روابط كتب متجاورة في الصفحة،
+/// كي لا ندخل روابط الكتب الجانبية (الأحدث والأكثر قراءة) في القائمة.
+ShamelaAuthor parseShamelaAuthor(String source) {
+  final doc = html.parse(source);
+  final h1 = doc.querySelector('h1');
+  var name = _clean(h1?.text ?? '');
+  if (name.isEmpty) name = _clean(doc.querySelector('title')?.text.split(' - ').first ?? '');
+  final re = RegExp(r'/book/(\d+)/?(?:[?#].*)?$');
+  final groups = <Element, List<(int, String)>>{};
+  final order = <Element>[];
+  for (final a in doc.querySelectorAll('a')) {
+    final m = re.firstMatch(a.attributes['href'] ?? '');
+    final t = _clean(a.text);
+    if (m == null || t.isEmpty) continue;
+    // الحاوية: جدّ الرابط (غالباً القائمة أو الجدول الذي فيه الكتب).
+    final box = a.parent?.parent ?? a.parent ?? doc.documentElement!;
+    if (!groups.containsKey(box)) order.add(box);
+    groups.putIfAbsent(box, () => []).add((int.parse(m.group(1)!), t));
+  }
+  if (groups.isEmpty) return ShamelaAuthor(name, const []);
+  // الحاويات الكبيرة المتقاربة (صفوف متعددة للقائمة نفسها) تجمع معاً إن كان لها أب واحد.
+  final byParent = <Element?, List<(int, String)>>{};
+  for (final box in order) {
+    byParent.putIfAbsent(box.parent, () => []).addAll(groups[box]!);
+  }
+  final best = [...byParent.values, ...groups.values].reduce((a, b) => b.length > a.length ? b : a);
+  final seen = <int>{};
+  return ShamelaAuthor(name, [for (final b in best) if (seen.add(b.$1)) b]);
+}

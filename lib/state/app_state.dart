@@ -151,7 +151,7 @@ class AppState extends ChangeNotifier {
         morningAfterFajr: morningAfterFajr,
         eveningAfterAsr: eveningAfterAsr,
         quran: quran.reminders,
-        library: library.books.any((b) => !b.finished) ? library.reminder : null,
+        library: library.wirdBooks.isNotEmpty ? library.reminder : null,
       ));
 
   Future<void> _reload() async {
