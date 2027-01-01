@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../db/user_db.dart' show newRowId;
 import '../services/notifications.dart';
 import '../util/arabic.dart';
 import 'text_book.dart';
@@ -149,6 +150,7 @@ class Library {
     await File(sourcePath).copy(dest);
     final pages = await countPages(dest);
     final id = await userDb().insert('books', {
+      'id': newRowId(),
       'title': title,
       'file_path': dest,
       'pages': pages,
@@ -168,6 +170,7 @@ class Library {
   Future<Book> addTextBook(String path, String title, int pages,
       {String? author, String? source, int perDay = 10, String? shelf, bool alreadyRead = false}) async {
     final id = await userDb().insert('books', {
+      'id': newRowId(),
       'title': title,
       'file_path': path,
       'pages': pages,

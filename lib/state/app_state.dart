@@ -13,6 +13,9 @@ import '../db/user_db.dart';
 import '../services/home_widgets.dart';
 import '../services/notifications.dart';
 import '../services/prayer.dart';
+import '../services/sync/sync_merge.dart';
+import '../services/sync/sync_service.dart';
+import '../services/sync/sync_store.dart';
 import '../services/updates.dart';
 import '../util/arabic.dart';
 import '../util/phoneme_tracker.dart';
@@ -66,6 +69,14 @@ class AppState extends ChangeNotifier {
     reschedule: reschedule,
   );
 
+  /// حساب Google ومزامنة البيانات بين الهواتف.
+  late final sync = SyncService(
+    store: DriveAppDataStore(),
+    prefs: () => _prefs,
+    snapshot: syncSnapshot,
+    apply: applySyncSnapshot,
+  );
+
   bool ready = false;
   WirdPlan? plan;
   int position = 1;
@@ -86,6 +97,7 @@ class AppState extends ChangeNotifier {
   void notifyListeners() {
     super.notifyListeners();
     _refreshWidgets();
+    if (ready) sync.changed();
   }
 
   /// يحدّث ويدجت الشاشة الرئيسية بعد أي تغيير، مرة واحدة لكل دفعة تغييرات.
@@ -125,6 +137,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     reschedule().catchError((_) {});
     checkUpdate();
+    sync.start();
   }
 
   // ---------- التحديثات ----------
@@ -469,6 +482,63 @@ class AppState extends ChangeNotifier {
       },
       'data': await user.exportAll(),
     });
+  }
+
+  // ---------- المزامنة ----------
+
+  /// مفاتيح تخص هذا الهاتف وحده فلا تُزامن.
+  static bool _syncablePref(String k) =>
+      !k.startsWith('sync_') && k != 'update_checked' && k != 'q_asr_model';
+
+  Future<SyncSnapshot> syncSnapshot() async {
+    final prefs = <String, dynamic>{};
+    for (final k in _prefs.getKeys().toList()..sort()) {
+      if (_syncablePref(k)) prefs[k] = _prefs.get(k);
+    }
+    // تمرير JSON يوحّد الأنواع كما تصل من الحساب، فتصح المقارنة.
+    return jsonDecode(jsonEncode({'tables': await user.exportForSync(), 'prefs': prefs})) as Map<String, dynamic>;
+  }
+
+  Future<void> applySyncSnapshot(SyncSnapshot snap) async {
+    await user.importFromSync(Map<String, dynamic>.from(snap['tables'] as Map));
+    final prefs = Map<String, dynamic>.from((snap['prefs'] as Map?) ?? const {});
+    for (final k in _prefs.getKeys().toList()) {
+      if (_syncablePref(k) && !prefs.containsKey(k)) await _prefs.remove(k);
+    }
+    for (final e in prefs.entries) {
+      await _setPref(e.key, e.value);
+    }
+    await _reloadSettings();
+  }
+
+  Future<void> _setPref(String k, Object? v) async {
+    if (v is bool) {
+      await _prefs.setBool(k, v);
+    } else if (v is int) {
+      // قيم عشرية حُفظت أعداداً صحيحة في JSON (مثل 20.0).
+      if (_prefs.get(k) is double || const {'loc_lat', 'loc_lng', 'fontSize', 'q_zoom_font'}.contains(k)) {
+        await _prefs.setDouble(k, v.toDouble());
+      } else {
+        await _prefs.setInt(k, v);
+      }
+    } else if (v is double) {
+      await _prefs.setDouble(k, v);
+    } else if (v is String) {
+      await _prefs.setString(k, v);
+    } else if (v is List) {
+      await _prefs.setStringList(k, v.map((e) => '$e').toList());
+    }
+  }
+
+  Future<void> _reloadSettings() async {
+    fontSize = _prefs.getDouble('fontSize') ?? 20;
+    themeMode = _prefs.getString('theme') == 'dark' ? ThemeMode.dark : ThemeMode.light;
+    catchUp = _prefs.getString('catchUp') ?? 'postpone';
+    khatmas = _prefs.getInt('khatmas') ?? 0;
+    hadith.select(_prefs.getString('hadith_collection') ?? 'bukhari');
+    await _reload();
+    notifyListeners();
+    await reschedule();
   }
 
   Future<void> importJson(String raw) async {
