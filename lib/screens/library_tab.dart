@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../util/arabic.dart';
 import '../widgets/brand.dart';
 import '../widgets/ornaments.dart';
+import 'achievements.dart';
 import 'home_shell.dart';
 import 'library_search.dart';
 import 'text_book_reader.dart';
@@ -111,6 +112,7 @@ class _LibraryTabState extends State<LibraryTab> {
                 if (lib.books.isNotEmpty)
                   HeadAction(Icons.search, 'ابحث في الكتب',
                       () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LibrarySearchScreen()))),
+                HeadAction(Icons.emoji_events_outlined, 'الإنجازات', () => openAchievementsPage(context)),
                 HeadAction(Icons.shelves, 'الرفوف',
                     () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShelvesScreen()))),
                 HeadAction(lib.reminder == null ? Icons.notifications_none : Icons.notifications_active_outlined,
