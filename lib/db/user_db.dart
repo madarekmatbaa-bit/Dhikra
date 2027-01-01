@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -111,6 +113,17 @@ String hadithRefLabel(String? ref) {
   return '${hadithCollectionTitles[c] ?? 'الحديث'} · حديث $n';
 }
 
+final _rnd = Random();
+
+/// رقم صف جديد فريد بين الأجهزة (الوقت بالملّي ثانية مع ثلاث خانات عشوائية)،
+/// حتى لا يتصادم صفّان أُنشئا في هاتفين ثم اجتمعا بالمزامنة. يبقى ترتيبه زمنياً.
+/// ولا يتكرر في الهاتف نفسه ولو أُنشئت صفوف كثيرة في الملّي ثانية نفسها.
+int _lastRowId = 0;
+int newRowId() {
+  final id = DateTime.now().millisecondsSinceEpoch * 1000 + _rnd.nextInt(1000);
+  return _lastRowId = id > _lastRowId ? id : _lastRowId + 1;
+}
+
 /// بيانات المستخدم: الأوراد وسجل الأيام والموضع والفوائد.
 /// الجداول مصممة لتتسع لورد الكتب والمكتبة في المرحلة الثانية.
 class UserDb {
@@ -196,6 +209,7 @@ class UserDb {
   }) async {
     await db.update('wird_plans', {'active': 0}, where: 'kind = ?', whereArgs: [kind]);
     final id = await db.insert('wird_plans', {
+      'id': newRowId(),
       'kind': kind,
       'unit': hadithCollectionTitles.containsKey(kind) ? 'hadith' : 'page',
       'per_day': perDay,
@@ -285,7 +299,7 @@ class UserDb {
       };
       int id;
       if (b.id == null) {
-        id = await tx.insert('benefits', values);
+        id = await tx.insert('benefits', {'id': newRowId(), ...values});
       } else {
         id = b.id!;
         await tx.update('benefits', values, where: 'id = ?', whereArgs: [id]);
@@ -318,6 +332,53 @@ class UserDb {
 
   Future<Map<String, Object?>> exportAll() async {
     return {for (final t in _tables) t: await db.query(t)};
+  }
+
+  /// بيانات المزامنة: كل الجداول، مع الوسوم بأسمائها لا بأرقامها، ودون مسار ملف
+  /// الكتاب لأنه يخص هذا الهاتف وحده.
+  Future<Map<String, List<Map<String, Object?>>>> exportForSync() async {
+    final out = <String, List<Map<String, Object?>>>{};
+    for (final t in _tables) {
+      if (t == 'tags' || t == 'benefit_tags') continue;
+      final rows = (await db.query(t)).map((r) => Map<String, Object?>.from(r)).toList();
+      if (t == 'books') {
+        for (final r in rows) {
+          r.remove('file_path');
+        }
+      }
+      out[t] = rows;
+    }
+    out['benefit_tag_names'] = (await db.rawQuery(
+            'SELECT bt.benefit_id AS benefit_id, t.name AS name FROM benefit_tags bt JOIN tags t ON t.id = bt.tag_id'))
+        .map((r) => Map<String, Object?>.from(r))
+        .toList();
+    return out;
+  }
+
+  /// يستبدل البيانات بما جاء من المزامنة، ويبقي مسارات ملفات الكتب الموجودة هنا.
+  Future<void> importFromSync(Map<String, dynamic> tables) async {
+    final paths = {
+      for (final r in await db.query('books', columns: ['id', 'file_path'])) r['id']: r['file_path'],
+    };
+    final names = <String>{
+      for (final r in (tables['benefit_tag_names'] as List?) ?? const []) '${(r as Map)['name']}',
+    }.toList()
+      ..sort();
+    final tagId = {for (var i = 0; i < names.length; i++) names[i]: i + 1};
+    final data = <String, dynamic>{
+      for (final t in _tables)
+        if (tables.containsKey(t)) t: tables[t],
+      'tags': [for (final e in tagId.entries) {'id': e.value, 'name': e.key}],
+      'benefit_tags': [
+        for (final r in (tables['benefit_tag_names'] as List?) ?? const [])
+          {'benefit_id': (r as Map)['benefit_id'], 'tag_id': tagId['${r['name']}']},
+      ],
+      'books': [
+        for (final r in (tables['books'] as List?) ?? const [])
+          {...Map<String, Object?>.from(r as Map), 'file_path': paths[r['id']] ?? ''},
+      ],
+    };
+    await importAll(data);
   }
 
   Future<void> importAll(Map<String, dynamic> data) async {

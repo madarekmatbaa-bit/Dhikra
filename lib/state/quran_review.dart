@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../db/quran_db.dart';
+import '../db/user_db.dart' show newRowId;
 import '../services/notifications.dart';
 import '../util/arabic.dart';
 import '../util/ranges.dart';
@@ -442,7 +443,7 @@ class QuranReview {
   Future<void> saveNote(QuranNote n) async {
     final values = {'sura': n.sura, 'aya': n.aya, 'kind': n.kind, 'note': n.note, 'created_at': n.createdAt};
     if (n.id == null) {
-      await userDb().insert('quran_notes', values);
+      await userDb().insert('quran_notes', {'id': newRowId(), ...values});
     } else {
       await userDb().update('quran_notes', values, where: 'id = ?', whereArgs: [n.id]);
     }

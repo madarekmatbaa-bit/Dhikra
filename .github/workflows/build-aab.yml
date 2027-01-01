@@ -59,6 +59,7 @@ jobs:
           flutter build appbundle --release
           --build-number=${{ github.run_number }}
           --dart-define=PLAY_STORE=true
+          --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }}
 
       - name: تسمية الملف
         run: cp build/app/outputs/bundle/release/app-release.aab "dhikra-play-${{ github.run_number }}.aab"

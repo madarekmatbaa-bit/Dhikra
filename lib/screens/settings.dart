@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../util/arabic.dart';
 import '../widgets/brand.dart';
 import 'home_shell.dart';
+import 'account_sync.dart';
 import 'asr_download.dart';
 import 'quran_tab.dart';
 
@@ -32,6 +33,10 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 6, 18, 30),
         children: [
+          if (s.sync.configured) ...[
+            const _Head('حسابي'),
+            const AccountSyncCard(),
+          ],
           _Head('ورد الحديث · ${s.hadith.current.title}'),
           _Group(children: [
             ListTile(
@@ -158,7 +163,8 @@ class SettingsScreen extends StatelessWidget {
                   'نصوص الكتب الستة من مجموعات بيانات مفتوحة مأخوذة عن موقع sunnah.com (hadith-api وhadith-json)، والبخاري بترقيم فتح الباري. '
                   'نموذج سماع التلاوة من Quran-Lab برخصة NPL-1.2 (مجاني لا يُباع)، يعمل بمكتبة ONNX Runtime. '
                   'تنبيهه آلي قد يخطئ، ولا يغني عن القراءة على شيخ. '
-                  'يعمل التطبيق دون إنترنت، وكل بياناتك على جهازك.'),
+                  'يعمل التطبيق دون إنترنت، وكل بياناتك على جهازك، '
+                  'إلا إن دخلت بحساب Google فتُحفظ نسخة منها في مساحة التطبيق في Google Drive الخاص بك.'),
               isThreeLine: true,
             ),
             if (!playStore) const Divider(),

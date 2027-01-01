@@ -50,6 +50,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final s = context.read<AppState>();
       s.newDayCheck();
       s.reschedule().catchError((_) {});
+      s.sync.syncNow();
     }
   }
 
