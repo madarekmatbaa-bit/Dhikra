@@ -10,7 +10,7 @@ import '../util/arabic.dart';
 import '../widgets/brand.dart';
 import '../widgets/ornaments.dart';
 import 'adhkar_list.dart';
-import 'book_reader.dart';
+import 'text_book_reader.dart';
 import 'prayer_tab.dart';
 import 'benefit_edit.dart';
 import 'home_shell.dart';
@@ -168,7 +168,7 @@ class _Ledger extends StatelessWidget {
         total: target,
         done: t?.done ?? false,
         onTap: b.fileExists
-            ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => BookReader(book: b)))
+            ? () => openBook(context, b)
             : () => onOpenLibrary(context),
       ));
     }

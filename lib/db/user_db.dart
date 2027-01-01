@@ -118,9 +118,10 @@ class UserDb {
 
   Future<void> open() async {
     final path = p.join(await getDatabasesPath(), 'user.db');
-    db = await openDatabase(path, version: 3, onUpgrade: (db, from, to) async {
+    db = await openDatabase(path, version: 4, onUpgrade: (db, from, to) async {
       if (from < 2) await _createV2(db);
       if (from < 3) await _createV3(db);
+      if (from < 4) await _createV4(db);
     }, onCreate: (db, v) async {
       final b = db.batch();
       b.execute('''CREATE TABLE wird_plans(
@@ -142,7 +143,17 @@ class UserDb {
       await b.commit(noResult: true);
       await _createV2(db);
       await _createV3(db);
+      await _createV4(db);
     });
+  }
+
+  /// الإصدار 4: الكتب النصية المستوردة من المكتبة الشاملة أو EPUB.
+  static Future<void> _createV4(Database db) async {
+    final b = db.batch();
+    b.execute('ALTER TABLE books ADD COLUMN kind TEXT');
+    b.execute('ALTER TABLE books ADD COLUMN author TEXT');
+    b.execute('ALTER TABLE books ADD COLUMN source TEXT');
+    await b.commit(noResult: true);
   }
 
   /// الإصدار 3: رفوف المكتبة.
