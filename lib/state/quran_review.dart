@@ -9,6 +9,7 @@ import '../db/quran_db.dart';
 import '../services/notifications.dart';
 import '../util/arabic.dart';
 import '../util/ranges.dart';
+import 'achievements.dart';
 
 /// صفحات ورد يوم واحد: من [next] عدد [perDay] صفحة، ولا يتجاوز آخر المصحف
 /// (يُختم المصحف في آخر يوم ثم يبدأ الورد من أوله). دالة نقية لتسهل تجربتها.
@@ -426,8 +427,25 @@ class QuranReview {
       n = w.copyWith(done: false, next: w.from, khatmas: k);
     }
     await _put(n);
+    // سجل الإنجازات تابع للورد: إن تعذّر تسجيل الختمة فيه بقي الورد محفوظاً.
+    try {
+      if (n.khatmas > w.khatmas) {
+        await AchievementLog.khatma(userDb(),
+            kind: 'quran', ref: '${w.id}', title: 'ختمة القرآن الكريم', subtitle: w.name, amount: quranPages,
+            at: clock().toIso8601String());
+        await onAchievement?.call();
+      } else if (n.khatmas < w.khatmas) {
+        await AchievementLog.undoToday(userDb(), 'quran', '${w.id}', _today);
+        await onAchievement?.call();
+      }
+    } catch (e) {
+      debugPrint('achievement failed: $e');
+    }
     changed();
   }
+
+  /// يُستدعى بعد تسجيل ختمة أو إلغائها، ليحدّث من يعرض السجل.
+  Future<void> Function()? onAchievement;
 
   /// تذكيرات الأوراد: (رقم الورد، الوقت، الاسم).
   List<(int, TimeOfDay, String)> get reminders => [
