@@ -126,7 +126,6 @@ class _BookReaderState extends State<BookReader> {
     final s = context.watch<AppState>();
     final lib = s.library;
     final b = lib.byId(widget.book.id) ?? widget.book;
-    final t = lib.todayOf(b.id);
     final pal = Palette.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -193,9 +192,24 @@ class _BookReaderState extends State<BookReader> {
           ),
         ),
       ),
-      bottomNavigationBar: t == null
-          ? null
-          : SafeArea(
+      bottomNavigationBar: BookWirdBar(book: b),
+    );
+  }
+}
+
+/// شريط ورد اليوم أسفل القارئ.
+class BookWirdBar extends StatelessWidget {
+  final Book book;
+  const BookWirdBar({super.key, required this.book});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<AppState>().library;
+    final b = lib.byId(book.id) ?? book;
+    final t = lib.todayOf(b.id);
+    return t == null
+        ? const SizedBox.shrink()
+        : SafeArea(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                 child: Row(children: [
@@ -211,8 +225,7 @@ class _BookReaderState extends State<BookReader> {
                   ),
                 ]),
               ),
-            ),
-    );
+            );
   }
 }
 

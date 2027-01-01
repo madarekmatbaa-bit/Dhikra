@@ -1,17 +1,25 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../services/book_import.dart';
 import '../services/notifications.dart';
 import '../state/app_state.dart';
 import '../state/library.dart';
+import '../state/text_book.dart';
+import '../util/epub_import.dart';
+import '../util/shamela.dart';
 import '../theme.dart';
 import '../util/arabic.dart';
 import '../widgets/brand.dart';
 import '../widgets/ornaments.dart';
-import 'book_reader.dart';
 import 'home_shell.dart';
+import 'library_search.dart';
+import 'text_book_reader.dart';
 
 class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key});
@@ -91,6 +99,9 @@ class _LibraryTabState extends State<LibraryTab> {
             Headpiece(
               title: 'المكتبة',
               actions: [
+                if (lib.books.isNotEmpty)
+                  HeadAction(Icons.search, 'ابحث في الكتب',
+                      () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LibrarySearchScreen()))),
                 HeadAction(Icons.shelves, 'الرفوف',
                     () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShelvesScreen()))),
                 HeadAction(lib.reminder == null ? Icons.notifications_none : Icons.notifications_active_outlined,
@@ -109,7 +120,7 @@ class _LibraryTabState extends State<LibraryTab> {
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'أضف كتاباً بصيغة PDF من هاتفك، وحدد كم صفحة تقرأ منه كل يوم. يتذكر التطبيق أين وصلت ويحسب لك موعد الختم. ورتّب كتبك على رفوف من زر الرفوف في الأعلى.',
+                        'أضف كتاباً من المكتبة الشاملة برابطه أو رقمه، أو ملف PDF أو EPUB من هاتفك، وحدد كم صفحة تقرأ منه كل يوم. يتذكر التطبيق أين وصلت ويحسب لك موعد الختم، وتبحث في نصوص كتب الشاملة كلها. ورتّب كتبك على رفوف من زر الرفوف في الأعلى.',
                         style: TextStyle(fontSize: 15, height: 1.6),
                       ),
                     ),
@@ -174,7 +185,46 @@ Future<String?> _pickPdf() async {
   return files.first.path;
 }
 
+/// «أضف كتاباً»: من المكتبة الشاملة، أو ملف PDF، أو ملف EPUB.
 Future<void> addBookFlow(BuildContext context, {String? shelf}) async {
+  final v = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          leading: const Icon(Icons.travel_explore, color: AppColors.olive),
+          title: const Text('من المكتبة الشاملة'),
+          subtitle: const Text('برابط الكتاب في shamela.ws أو رقمه، ويصير نصاً تبحث فيه'),
+          onTap: () => Navigator.pop(c, 'shamela'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.picture_as_pdf_outlined, color: AppColors.olive),
+          title: const Text('ملف PDF من الهاتف'),
+          onTap: () => Navigator.pop(c, 'pdf'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.menu_book_outlined, color: AppColors.olive),
+          title: const Text('ملف EPUB من الهاتف'),
+          subtitle: const Text('ومنها كتب الشاملة المحوّلة إلى EPUB'),
+          onTap: () => Navigator.pop(c, 'epub'),
+        ),
+        const SizedBox(height: 8),
+      ]),
+    ),
+  );
+  if (v == null || !context.mounted) return;
+  switch (v) {
+    case 'shamela':
+      await _addShamela(context, shelf: shelf);
+    case 'pdf':
+      await _addPdf(context, shelf: shelf);
+    case 'epub':
+      await _addEpub(context, shelf: shelf);
+  }
+}
+
+Future<void> _addPdf(BuildContext context, {String? shelf}) async {
   final lib = context.read<AppState>().library;
   final path = await _pickPdf();
   if (path == null || !context.mounted) return;
@@ -192,6 +242,267 @@ Future<void> addBookFlow(BuildContext context, {String? shelf}) async {
   }
 }
 
+Future<String?> _pickEpub() async {
+  final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['epub']);
+  if (files.isEmpty) return null;
+  return files.first.path;
+}
+
+Future<void> _addEpub(BuildContext context, {String? shelf}) async {
+  final lib = context.read<AppState>().library;
+  final src = await _pickEpub();
+  if (src == null || !context.mounted) return;
+  EpubBook book;
+  try {
+    book = parseEpub(await File(src).readAsBytes());
+    if (book.pages.isEmpty) throw const FormatException();
+  } catch (_) {
+    if (context.mounted) toast(context, 'تعذر قراءة الملف. تأكد أنه EPUB سليم.');
+    return;
+  }
+  if (!context.mounted) return;
+  final res = await showDialog<_BookResult>(
+    context: context,
+    builder: (c) => _BookDialog(
+      title: book.title.isNotEmpty ? book.title : p.basenameWithoutExtension(src),
+      perDay: 10,
+      shelf: shelf,
+    ),
+  );
+  if (res == null || !context.mounted) return;
+  final path = p.join(await booksDir(), 'epub_${DateTime.now().millisecondsSinceEpoch}.sqlite');
+  try {
+    final pages = await writeEpub(book, path);
+    if (res.shelf != null) await lib.addShelf(res.shelf!);
+    final b = await lib.addTextBook(path, res.title, pages,
+        author: book.author.isEmpty ? null : book.author,
+        source: 'epub',
+        perDay: res.perDay,
+        shelf: res.shelf,
+        alreadyRead: res.alreadyRead);
+    if (context.mounted) toast(context, 'أُضيف «${b.title}» · ${b.pages} صفحة');
+  } catch (_) {
+    await TextBookFile.delete(path);
+    if (context.mounted) toast(context, 'تعذر حفظ الكتاب.');
+  }
+}
+
+Future<int?> _askShamelaId(BuildContext context) {
+  final ctl = TextEditingController();
+  String? error;
+  return showDialog<int>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        void submit() {
+          final id = parseShamelaId(ctl.text);
+          if (id == null) {
+            set(() => error = 'الصق رابط الكتاب من shamela.ws أو اكتب رقمه');
+            return;
+          }
+          Navigator.pop(c, id);
+        }
+
+        return AlertDialog(
+          title: const Text('كتاب من المكتبة الشاملة'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+              'افتح الكتاب في موقع shamela.ws وانسخ رابطه، ثم الصقه هنا. أو اكتب رقم الكتاب، وهو الرقم بعد book/ في الرابط.',
+              style: TextStyle(fontSize: 14, height: 1.6),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(hintText: 'https://shamela.ws/book/1681', errorText: error),
+              onSubmitted: (_) => submit(),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
+            FilledButton(onPressed: submit, child: const Text('التالي')),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+Future<void> _addShamela(BuildContext context, {String? shelf}) async {
+  final lib = context.read<AppState>().library;
+  final id = await _askShamelaId(context);
+  if (id == null || !context.mounted) return;
+  final existing = lib.bySource('shamela:$id');
+  if (existing != null) {
+    toast(context, '«${existing.title}» في مكتبتك من قبل');
+    return;
+  }
+  final job = ShamelaImport(id);
+  final fetching = job.fetchInfo();
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => const AlertDialog(
+      content: Row(children: [
+        SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+        SizedBox(width: 16),
+        Expanded(child: Text('أجلب بطاقة الكتاب من الشاملة…')),
+      ]),
+    ),
+  );
+  ShamelaInfo? info;
+  try {
+    info = await fetching;
+  } catch (_) {}
+  if (!context.mounted) {
+    job.dispose();
+    return;
+  }
+  Navigator.of(context, rootNavigator: true).pop();
+  if (info == null || info.title.isEmpty) {
+    job.dispose();
+    toast(context, 'تعذر الوصول إلى الكتاب. تأكد من الاتصال بالإنترنت ومن رقم الكتاب.');
+    return;
+  }
+  final meta = info;
+  // القسم في الشاملة يُقترح رفاً للكتاب.
+  final res = await showDialog<_BookResult>(
+    context: context,
+    builder: (c) => _BookDialog(
+      title: meta.title,
+      subtitle: meta.author.isEmpty ? null : meta.author,
+      perDay: 10,
+      shelf: shelf ?? meta.category,
+    ),
+  );
+  if (res == null || !context.mounted) {
+    job.dispose();
+    return;
+  }
+  final path = await ShamelaImport.pathFor(id);
+  if (!context.mounted) {
+    job.dispose();
+    return;
+  }
+  final pages = await Navigator.push<int>(
+    context,
+    MaterialPageRoute(fullscreenDialog: true, builder: (_) => _DownloadScreen(job: job, path: path, title: res.title)),
+  );
+  job.dispose();
+  if (pages == null || !context.mounted) return;
+  if (res.shelf != null) await lib.addShelf(res.shelf!);
+  final b = await lib.addTextBook(path, res.title, pages,
+      author: meta.author.isEmpty ? null : meta.author,
+      source: 'shamela:$id',
+      perDay: res.perDay,
+      shelf: res.shelf,
+      alreadyRead: res.alreadyRead);
+  if (context.mounted) toast(context, 'أُضيف «${b.title}» · ${b.pages} صفحة');
+}
+
+/// ينزّل كتاب الشاملة ويعرض التقدم. يعيد عدد الصفحات، أو null إن أُلغي أو فشل.
+class _DownloadScreen extends StatefulWidget {
+  final ShamelaImport job;
+  final String path;
+  final String title;
+  const _DownloadScreen({required this.job, required this.path, required this.title});
+
+  @override
+  State<_DownloadScreen> createState() => _DownloadScreenState();
+}
+
+class _DownloadScreenState extends State<_DownloadScreen> {
+  int done = 0, total = 0;
+  String? error;
+  bool running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.job.progress.stream.listen((e) {
+      if (!mounted) return;
+      setState(() {
+        done = e.$1;
+        total = e.$2;
+      });
+    });
+    _start();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      running = true;
+      error = null;
+    });
+    await WakelockPlus.enable();
+    try {
+      final n = await widget.job.download(widget.path);
+      await WakelockPlus.disable();
+      if (mounted) Navigator.pop(context, n);
+    } on ImportCancelled {
+      await WakelockPlus.disable();
+    } catch (_) {
+      await WakelockPlus.disable();
+      if (mounted) {
+        setState(() {
+          running = false;
+          error = 'انقطع التنزيل. ما نُزّل محفوظ، وتكمل من حيث وقفت.';
+        });
+      }
+    }
+  }
+
+  Future<void> _cancel() async {
+    widget.job.cancel();
+    await WakelockPlus.disable();
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = Palette.of(context);
+    final value = total == 0 ? null : done / total;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancel();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('تنزيل من الشاملة'),
+          leading: IconButton(icon: const Icon(Icons.close), onPressed: _cancel),
+        ),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(widget.title,
+                style: const TextStyle(fontFamily: readingFont, fontSize: 20, fontWeight: FontWeight.w700, height: 1.45)),
+            const SizedBox(height: 24),
+            LinearProgressIndicator(value: value, minHeight: 8, borderRadius: BorderRadius.circular(6)),
+            const SizedBox(height: 12),
+            Text(
+              total == 0 ? 'أبدأ التنزيل…' : 'نُزّلت $done من $total صفحة (${((value ?? 0) * 100).round()}٪)',
+              style: const TextStyle(fontSize: 15),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'يبقى التطبيق مفتوحاً أثناء التنزيل. الكتب الكبيرة تأخذ دقائق، وبعدها يُقرأ الكتاب بلا إنترنت.',
+              style: TextStyle(color: pal.muted, fontSize: 13, height: 1.6),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 20),
+              Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: running ? null : _start, child: const Text('أعد المحاولة')),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _BookResult {
   final String title;
   final int perDay;
@@ -204,8 +515,9 @@ class _BookDialog extends StatefulWidget {
   final String title;
   final int perDay;
   final String? shelf;
+  final String? subtitle;
   final bool editing;
-  const _BookDialog({required this.title, required this.perDay, this.shelf, this.editing = false});
+  const _BookDialog({required this.title, required this.perDay, this.shelf, this.subtitle, this.editing = false});
 
   @override
   State<_BookDialog> createState() => _BookDialogState();
@@ -239,7 +551,7 @@ class _BookDialogState extends State<_BookDialog> {
           children: [
             TextField(
               controller: title,
-              decoration: const InputDecoration(labelText: 'اسم الكتاب'),
+              decoration: InputDecoration(labelText: 'اسم الكتاب', helperText: widget.subtitle),
             ),
             if (!widget.editing) ...[
               const SizedBox(height: 16),
@@ -369,6 +681,8 @@ class BookCard extends StatelessWidget {
               if (!compact) _menu(context, b),
             ],
           ),
+          if (!compact && b.author != null && b.author!.isNotEmpty)
+            Text(b.author!, style: TextStyle(color: pal.muted, fontSize: 13)),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
@@ -399,7 +713,9 @@ class BookCard extends StatelessWidget {
                 if (!exists) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'ملف الكتاب غير موجود على هذا الهاتف (ربما بعد استعادة نسخة). اختره من جديد ليبقى تقدمك.',
+                    b.shamelaId != null
+                        ? 'الكتاب غير موجود على هذا الهاتف (ربما بعد استعادة نسخة). نزّله من الشاملة من جديد ليبقى تقدمك.'
+                        : 'ملف الكتاب غير موجود على هذا الهاتف (ربما بعد استعادة نسخة). اختره من جديد ليبقى تقدمك.',
                     style: TextStyle(color: scheme.error, fontSize: 13),
                   ),
                 ],
@@ -409,8 +725,7 @@ class BookCard extends StatelessWidget {
                     Expanded(
                       child: exists
                           ? FilledButton(
-                              onPressed: () =>
-                                  Navigator.push(context, MaterialPageRoute(builder: (_) => BookReader(book: b))),
+                              onPressed: () => openBook(context, b),
                               child: Text(
                                 done
                                     ? 'زد إن شئت'
@@ -421,7 +736,7 @@ class BookCard extends StatelessWidget {
                             )
                           : FilledButton.tonal(
                               onPressed: () => _relink(context, b),
-                              child: const Text('اختر ملف الكتاب'),
+                              child: Text(b.shamelaId != null ? 'نزّله من الشاملة' : 'اختر ملف الكتاب'),
                             ),
                     ),
                     if (!done && t != null) ...[
@@ -440,6 +755,36 @@ class BookCard extends StatelessWidget {
 
   Future<void> _relink(BuildContext context, Book b) async {
     final lib = context.read<AppState>().library;
+    final sid = b.shamelaId;
+    if (sid != null) {
+      final job = ShamelaImport(sid);
+      final path = await ShamelaImport.pathFor(sid);
+      if (!context.mounted) {
+        job.dispose();
+        return;
+      }
+      final pages = await Navigator.push<int>(
+        context,
+        MaterialPageRoute(fullscreenDialog: true, builder: (_) => _DownloadScreen(job: job, path: path, title: b.title)),
+      );
+      job.dispose();
+      if (pages != null) await lib.relinkText(b, path, pages);
+      return;
+    }
+    if (b.isText) {
+      final src = await _pickEpub();
+      if (src == null) return;
+      final path = p.join(await booksDir(), 'epub_${DateTime.now().millisecondsSinceEpoch}.sqlite');
+      try {
+        final pages = await writeEpub(parseEpub(await File(src).readAsBytes()), path);
+        await TextBookFile.delete(b.filePath);
+        await lib.relinkText(b, path, pages);
+      } catch (_) {
+        await TextBookFile.delete(path);
+        if (context.mounted) toast(context, 'تعذر قراءة الملف.');
+      }
+      return;
+    }
     final path = await _pickPdf();
     if (path == null) return;
     try {
@@ -516,7 +861,7 @@ class BookCard extends StatelessWidget {
           const PopupMenuItem(value: 'finish', child: Text('قرأته كله')),
         const PopupMenuItem(value: 'edit', child: Text('الاسم وصفحات كل يوم')),
         const PopupMenuItem(value: 'pos', child: Text('غيّر موضع القراءة')),
-        const PopupMenuItem(value: 'relink', child: Text('اختر الملف من جديد')),
+        PopupMenuItem(value: 'relink', child: Text(b.shamelaId != null ? 'نزّله من الشاملة من جديد' : 'اختر الملف من جديد')),
         const PopupMenuItem(value: 'del', child: Text('حذف')),
       ],
     );

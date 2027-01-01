@@ -11,6 +11,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../services/notifications.dart';
 import '../util/arabic.dart';
+import 'text_book.dart';
 
 class Book {
   final int id;
@@ -23,8 +24,14 @@ class Book {
   final String addedAt;
   final String? shelf;
   final String? finishedAt;
+  final String? kind; // null أو 'pdf' لملفات PDF، و'text' للكتب النصية (الشاملة وEPUB)
+  final String? author;
+  final String? source; // 'shamela:1681' أو 'epub'
   const Book(this.id, this.title, this.filePath, this.pages, this.perDay, this.position, this.lastPage, this.addedAt,
-      {this.shelf, this.finishedAt});
+      {this.shelf, this.finishedAt, this.kind, this.author, this.source});
+
+  bool get isText => kind == 'text';
+  int? get shamelaId => source != null && source!.startsWith('shamela:') ? int.tryParse(source!.substring(8)) : null;
 
   bool get finished => position > pages;
   bool get fileExists => File(filePath).existsSync();
@@ -41,6 +48,9 @@ class Book {
         r['added_at'] as String,
         shelf: r['shelf'] as String?,
         finishedAt: r['finished_at'] as String?,
+        kind: r['kind'] as String?,
+        author: r['author'] as String?,
+        source: r['source'] as String?,
       );
 }
 
@@ -154,6 +164,37 @@ class Library {
     return byId(id)!;
   }
 
+  /// يضيف كتاباً نصياً جاهزاً في [path] (من الشاملة أو EPUB).
+  Future<Book> addTextBook(String path, String title, int pages,
+      {String? author, String? source, int perDay = 10, String? shelf, bool alreadyRead = false}) async {
+    final id = await userDb().insert('books', {
+      'title': title,
+      'file_path': path,
+      'pages': pages,
+      'per_day': perDay,
+      'position': alreadyRead ? pages + 1 : 1,
+      'last_page': 1,
+      'added_at': clock().toIso8601String(),
+      'shelf': shelf,
+      'finished_at': alreadyRead ? clock().toIso8601String() : null,
+      'kind': 'text',
+      'author': author,
+      'source': source,
+    });
+    await load();
+    changed();
+    return byId(id)!;
+  }
+
+  Book? bySource(String source) => books.where((b) => b.source == source).firstOrNull;
+
+  /// يربط كتاباً نصياً بملف جديد بعد تنزيله من جديد.
+  Future<void> relinkText(Book b, String path, int pages) async {
+    await userDb().update('books', {'file_path': path, 'pages': pages}, where: 'id = ?', whereArgs: [b.id]);
+    await load();
+    changed();
+  }
+
   static Future<int> countPages(String path) async {
     await pdfrxFlutterInitialize();
     final doc = await PdfDocument.openFile(path);
@@ -196,10 +237,14 @@ class Library {
   Future<void> remove(Book b) async {
     await userDb().delete('book_logs', where: 'book_id = ?', whereArgs: [b.id]);
     await userDb().delete('books', where: 'id = ?', whereArgs: [b.id]);
-    try {
-      final f = File(b.filePath);
-      if (f.existsSync()) await f.delete();
-    } catch (_) {}
+    if (b.isText) {
+      await TextBookFile.delete(b.filePath);
+    } else {
+      try {
+        final f = File(b.filePath);
+        if (f.existsSync()) await f.delete();
+      } catch (_) {}
+    }
     await load();
     changed();
   }

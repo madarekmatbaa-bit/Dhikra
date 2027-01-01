@@ -70,3 +70,22 @@ String roughDuration(int days) {
   final ms = m == 1 ? 'شهر' : m == 2 ? 'شهرين' : m <= 10 ? '$m أشهر' : '$m شهراً';
   return 'حوالي $ys و$ms';
 }
+
+/// نمط يطابق العبارة في النص المشكول: يتجاوز الحركات والتطويل ويسوّي بين أشكال الهمزة.
+RegExp? looseArabicPattern(String query) {
+  final q = normalizeArabic(query);
+  if (q.isEmpty) return null;
+  const marks = '[\u064B-\u0652\u0670\u0640]*';
+  final parts = <String>[];
+  for (final ch in q.split('')) {
+    parts.add(switch (ch) {
+      'ا' => '[اأإآٱ]',
+      'ي' => '[يىئ]',
+      'ه' => '[هة]',
+      'و' => '[وؤ]',
+      ' ' => r'\s+',
+      _ => RegExp.escape(ch),
+    });
+  }
+  return RegExp(parts.join(marks));
+}
