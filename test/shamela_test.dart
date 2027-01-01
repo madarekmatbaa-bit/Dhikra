@@ -58,6 +58,13 @@ void main() {
     ]);
   });
 
+  test('زر «اذهب» ليس جزءاً', () {
+    expect(cleanPart('اذهب'), isNull);
+    expect(cleanPart('2'), '2');
+    expect(const TextPage(1, 'اذهب', '4', '', '').label, 'ص 4');
+    expect(const TextPage(1, '٣', '4', '', '').label, 'ج ٣ · ص 4');
+  });
+
   test('بطاقة الكتاب من الشاملة', () {
     final i = parseShamelaInfo(_info);
     expect(i.title, 'كتاب التوحيد');

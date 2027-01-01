@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../util/pdf_arabic.dart';
 import '../widgets/brand.dart';
 import 'benefit_edit.dart';
+import 'text_book_reader.dart';
 
 /// قارئ كتب PDF: نصاً مفرّغاً (كقارئ البخاري) أو صوراً للصفحات، يفتح على آخر صفحة ويحتسب الورد.
 class BookReader extends StatefulWidget {
@@ -127,8 +128,12 @@ class _BookReaderState extends State<BookReader> {
     final lib = s.library;
     final b = lib.byId(widget.book.id) ?? widget.book;
     final pal = Palette.of(context);
+    final bw = readerBlackWhite(context);
     return Scaffold(
+      backgroundColor: textMode ? bw.bg : null,
       appBar: AppBar(
+        backgroundColor: textMode ? bw.bg : null,
+        surfaceTintColor: textMode ? Colors.transparent : null,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(b.title, style: const TextStyle(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
           Text('صفحة $page من ${b.pages}', style: TextStyle(fontSize: 12, color: pal.muted)),
@@ -273,7 +278,7 @@ class _TextPage extends StatelessWidget {
                 text,
                 textAlign: TextAlign.justify,
                 textDirection: TextDirection.rtl,
-                style: TextStyle(fontFamily: readingFont, fontSize: s.fontSize, height: 1.9),
+                style: TextStyle(fontFamily: readingFont, fontSize: s.fontSize, height: 1.9, color: readerBlackWhite(context).ink),
                 contextMenuBuilder: (context, state) {
                   final v = state.textEditingValue;
                   final selected = v.selection.textInside(v.text).trim();
