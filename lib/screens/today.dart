@@ -13,6 +13,7 @@ import 'adhkar_list.dart';
 import 'text_book_reader.dart';
 import 'prayer_tab.dart';
 import 'benefit_edit.dart';
+import 'achievements.dart';
 import 'home_shell.dart';
 import 'quran_tab.dart';
 import 'reader.dart';
@@ -67,6 +68,8 @@ class TodayScreen extends StatelessWidget {
           const _AdhkarRow(),
           const SizedBox(height: 22),
           _BenefitOfDay(onOpenTab: onOpenTab),
+          const SizedBox(height: 22),
+          const _Achievements(),
         ],
       ),
     );
@@ -346,6 +349,45 @@ class _BenefitOfDay extends StatelessWidget {
                   Text(b.sourceLabel, style: TextStyle(color: pal.muted, fontSize: 12.5)),
                 ]),
         ),
+      ),
+    ]);
+  }
+}
+
+/// خلاصة الإنجازات: ما أُتمّ هذا الشهر وهذه السنة، وآخر إنجاز.
+class _Achievements extends StatelessWidget {
+  const _Achievements();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final pal = Palette.of(context);
+    final now = s.clock();
+    final all = s.achievements;
+    final month = achievementsIn(all, AchievementPeriod.month, now).length;
+    final year = achievementsIn(all, AchievementPeriod.year, now).length;
+    final last = all.firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionHead('إنجازاتك', onMore: () => openAchievementsPage(context), more: 'السجل كاملاً'),
+      SectionCard(
+        onTap: () => openAchievementsPage(context),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: last == null
+            ? Text('حين تُتمّ كتاباً من مكتبتك أو تختم القرآن يُسجَّل هنا مع تاريخه، فترى ما أنجزت في كل شهر وكل سنة.',
+                style: TextStyle(color: pal.muted, fontSize: 15, height: 1.7))
+            : Row(children: [
+                const Icon(Icons.emoji_events_outlined, color: AppColors.wheat),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('هذا الشهر $month · هذه السنة $year',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                    Text('آخرها: ${last.title} · ${last.finished.day} ${monthNames[last.finished.month - 1]}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 13.5)),
+                  ]),
+                ),
+                Icon(Icons.chevron_left, color: pal.muted),
+              ]),
       ),
     ]);
   }

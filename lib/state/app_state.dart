@@ -17,6 +17,7 @@ import '../services/updates.dart';
 import '../util/arabic.dart';
 import '../util/phoneme_tracker.dart';
 import '../util/quran_locator.dart';
+import 'achievements.dart';
 import 'library.dart';
 import 'quran_review.dart';
 
@@ -57,14 +58,14 @@ class AppState extends ChangeNotifier {
     clock: () => clock(),
     changed: notifyListeners,
     reschedule: reschedule,
-  );
+  )..onAchievement = () => reloadAchievements(notify: false);
   late final library = Library(
     userDb: () => user.db,
     prefs: () => _prefs,
     clock: () => clock(),
     changed: notifyListeners,
     reschedule: reschedule,
-  );
+  )..onAchievement = () => reloadAchievements(notify: false);
 
   bool ready = false;
   WirdPlan? plan;
@@ -164,6 +165,32 @@ class AppState extends ChangeNotifier {
     await reloadBenefits(notify: false);
     await quran.load();
     await library.load();
+    await reloadAchievements(notify: false);
+  }
+
+  // ---------- الإنجازات ----------
+
+  List<Achievement> achievements = [];
+
+  Future<void> reloadAchievements({bool notify = true}) async {
+    achievements = await AchievementLog.all(user.db);
+    if (notify) notifyListeners();
+  }
+
+  Future<void> addAchievement(Achievement a) async {
+    await AchievementLog.add(user.db, a);
+    await reloadAchievements();
+  }
+
+  Future<void> updateAchievement(Achievement a) async {
+    await AchievementLog.update(user.db, a);
+    await reloadAchievements();
+  }
+
+  Future<void> deleteAchievement(Achievement a) async {
+    if (a.id == null) return;
+    await AchievementLog.delete(user.db, a.id!);
+    await reloadAchievements();
   }
 
   /// يوم جديد: ينشئ ورد اليوم لكل الأوراد.
@@ -239,6 +266,14 @@ class AppState extends ChangeNotifier {
     if (position > p.endPos) {
       khatmas++;
       await _prefs.setInt('khatmas', khatmas);
+      await AchievementLog.khatma(user.db,
+          kind: 'hadith',
+          ref: hadith.currentId,
+          title: hadith.current.title,
+          amount: p.endPos - p.startPos + 1,
+          startedAt: p.startDate,
+          at: clock().toIso8601String());
+      await reloadAchievements(notify: false);
     }
     logs = await user.logs(p.id);
     notifyListeners();

@@ -1,6 +1,8 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../state/achievements.dart';
+
 class WirdPlan {
   final int id;
   final String kind; // bukhari | book (لاحقاً)
@@ -118,10 +120,11 @@ class UserDb {
 
   Future<void> open() async {
     final path = p.join(await getDatabasesPath(), 'user.db');
-    db = await openDatabase(path, version: 4, onUpgrade: (db, from, to) async {
+    db = await openDatabase(path, version: 5, onUpgrade: (db, from, to) async {
       if (from < 2) await _createV2(db);
       if (from < 3) await _createV3(db);
       if (from < 4) await _createV4(db);
+      if (from < 5) await _createV5(db);
     }, onCreate: (db, v) async {
       final b = db.batch();
       b.execute('''CREATE TABLE wird_plans(
@@ -144,7 +147,14 @@ class UserDb {
       await _createV2(db);
       await _createV3(db);
       await _createV4(db);
+      await _createV5(db);
     });
+  }
+
+  /// الإصدار 5: سجل الإنجازات، ويُملأ بالكتب التي أُتمّت قبله.
+  static Future<void> _createV5(Database db) async {
+    await AchievementLog.createTable(db);
+    await AchievementLog.backfillBooks(db);
   }
 
   /// الإصدار 4: الكتب النصية المستوردة من المكتبة الشاملة أو EPUB.
@@ -313,7 +323,7 @@ class UserDb {
 
   static const _tables = [
     'wird_plans', 'wird_logs', 'progress', 'benefits', 'tags', 'benefit_tags', //
-    'quran_logs', 'quran_notes', 'books', 'book_logs',
+    'quran_logs', 'quran_notes', 'books', 'book_logs', AchievementLog.table,
   ];
 
   Future<Map<String, Object?>> exportAll() async {
@@ -331,6 +341,8 @@ class UserDb {
           await tx.insert(t, Map<String, Object?>.from(r as Map));
         }
       }
+      // نسخة احتياطية أقدم من سجل الإنجازات: يُبنى السجل من كتبها المقروءة.
+      if (data[AchievementLog.table] == null) await AchievementLog.backfillBooks(tx);
     });
   }
 }

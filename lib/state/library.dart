@@ -11,6 +11,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../services/notifications.dart';
 import '../util/arabic.dart';
+import 'achievements.dart';
 import 'text_book.dart';
 
 class Book {
@@ -270,7 +271,8 @@ class Library {
     var newPos = cur.position;
     if (readUpTo >= cur.position && readUpTo - cur.position < 50) newPos = readUpTo + 1;
     if (newPos != cur.position) values['position'] = newPos;
-    if (newPos > cur.pages && cur.finishedAt == null) values['finished_at'] = clock().toIso8601String();
+    final finishing = newPos > cur.pages && cur.finishedAt == null;
+    if (finishing) values['finished_at'] = clock().toIso8601String();
     await userDb().update('books', values, where: 'id = ?', whereArgs: [b.id]);
     if (newPos != cur.position) {
       await ensureToday(notify: false);
@@ -280,6 +282,7 @@ class Library {
         await _putLog(b.id, BookLog(t.date, t.fromPos, t.toPos, read, t.done || newPos > t.toPos));
       }
     }
+    if (finishing) await _recordFinish(cur, values['finished_at'] as String);
     books = (await userDb().query('books', orderBy: 'added_at')).map(Book.fromRow).toList();
     if (newPos != cur.position) changed();
   }
@@ -289,8 +292,12 @@ class Library {
     final t = todayOf(b.id);
     if (t == null) return;
     final newPos = max(b.position, t.toPos + 1);
-    await userDb().update('books', {'position': newPos}, where: 'id = ?', whereArgs: [b.id]);
+    final finishing = newPos > b.pages && b.finishedAt == null;
+    final at = clock().toIso8601String();
+    await userDb().update('books', {'position': newPos, 'finished_at': ?(finishing ? at : null)},
+        where: 'id = ?', whereArgs: [b.id]);
     await _putLog(b.id, BookLog(t.date, t.fromPos, t.toPos, max(t.readCount, t.target), true));
+    if (finishing) await _recordFinish(b, at);
     books = (await userDb().query('books', orderBy: 'added_at')).map(Book.fromRow).toList();
     changed();
   }
@@ -377,15 +384,26 @@ class Library {
 
   /// يعلّم الكتاب مقروءاً كله، فيتوقف ورده.
   Future<void> markFinished(Book b) async {
-    await userDb().update('books', {'position': b.pages + 1, 'finished_at': clock().toIso8601String()},
-        where: 'id = ?', whereArgs: [b.id]);
+    final at = clock().toIso8601String();
+    await userDb().update('books', {'position': b.pages + 1, 'finished_at': at}, where: 'id = ?', whereArgs: [b.id]);
     final t = todayOf(b.id);
     if (t != null && !t.done) {
       await _putLog(b.id, BookLog(t.date, t.fromPos, t.toPos, t.readCount, true));
     }
+    if (b.finishedAt == null) await _recordFinish(b, at);
     await load();
     changed();
   }
+
+  /// يضع الكتاب في سجل الإنجازات. يبقى فيه ولو حُذف الكتاب أو أُعيدت قراءته.
+  Future<void> _recordFinish(Book b, String at) async {
+    await AchievementLog.bookFinished(
+        userDb(), {'id': b.id, 'title': b.title, 'author': b.author, 'pages': b.pages, 'added_at': b.addedAt}, at);
+    await onAchievement?.call();
+  }
+
+  /// يُستدعى بعد تسجيل إنجاز جديد، ليحدّث من يعرض السجل.
+  Future<void> Function()? onAchievement;
 
   /// يعيد الكتاب إلى القراءة من أوله.
   Future<void> restart(Book b) async {
